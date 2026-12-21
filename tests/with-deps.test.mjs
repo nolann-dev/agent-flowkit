@@ -241,6 +241,20 @@ test('dry run with --with-deps never runs git, creates the vendor directory, or 
   }
 });
 
+test('a dry run after --with-deps reports installed dependencies as unchanged', { skip: !SYMLINKS }, (t) => {
+  const fixture = makeFixture(t);
+  const spy = gitSpy();
+  const options = syncOptions(fixture, { runGit: spy.runGit });
+  runSync(options);
+  const { results } = runSync({ ...options, dryRun: true });
+  for (const name of ['brainstorming', 'writing-plans']) {
+    for (const root of ['.agents', '.claude', '.agent']) {
+      const item = results.find((r) => r.dest === `${root}/skills/${name}`);
+      assert.equal(item.status, 'unchanged');
+    }
+  }
+});
+
 test('plain sync preserves dependency links while required and doctor accepts them; deselection removes them', { skip: !SYMLINKS }, (t) => {
   const fixture = makeFixture(t);
   runSync(syncOptions(fixture, { runGit: gitSpy().runGit }));

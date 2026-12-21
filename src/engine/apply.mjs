@@ -95,8 +95,8 @@ export function applyPlan({ root, items, state, mode, dryRun = false }) {
     assertOpKind(op.kind);
     if (status === 'conflict') throw new FlowkitError(`internal: conflict reached apply for ${op.dest}`);
     if (status === 'unchanged' || status === 'modified' || status === 'shared' || status === 'duplicate' || dryRun) {
-      if (dryRun && op.dependency) {
-        results.push({ dest: op.dest, status: 'create', reason: op.dryRunReason });
+      if (dryRun && op.dependency && status === 'create') {
+        results.push({ dest: op.dest, status, reason: op.dryRunReason });
       } else {
         results.push({ dest: op.dest, status, reason: item.reason });
       }
