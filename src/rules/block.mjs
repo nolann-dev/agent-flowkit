@@ -27,10 +27,10 @@ export function inspectBlock(text) {
       fence = fenceMatch[1];
       continue;
     }
-    if (trimmed === START_MARKER) {
+    if (line === START_MARKER) {
       if (open) return { status: 'conflict', message: `nested flowkit:start marker on line ${i + 1}` };
       open = { start: lineStart };
-    } else if (trimmed === END_MARKER) {
+    } else if (line === END_MARKER) {
       if (!open) return { status: 'conflict', message: `flowkit:end marker without start on line ${i + 1}` };
       blocks.push({ start: open.start, end: lineStart + line.length });
       open = null;

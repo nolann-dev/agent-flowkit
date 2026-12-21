@@ -16,6 +16,18 @@ test('inspectBlock finds none, one, and conflicts', () => {
   assert.match(inspectBlock('<!-- flowkit:start -->\n<!-- flowkit:start -->\n').message, /nested/);
 });
 
+test('upsert preserves an indented list example and appends a real block', () => {
+  const text = '1. Document…\n\n    ```md\n    <!-- flowkit:start -->\n    example content\n    <!-- flowkit:end -->\n    ```\n';
+  assert.deepEqual(inspectBlock(text), { status: 'none' });
+  assert.equal(upsertBlock(text, BLOCK).text, `${text}\n${BLOCK}\n`);
+});
+
+test('markers must occupy an entire line without surrounding whitespace', () => {
+  assert.deepEqual(inspectBlock('  <!-- flowkit:start -->'), { status: 'none' });
+  assert.deepEqual(inspectBlock('<!-- flowkit:end --> '), { status: 'none' });
+  assert.equal(inspectBlock(BLOCK.replaceAll('\n', '\r\n') + '\r\n').status, 'one');
+});
+
 test('markers inside code fences are ignored', () => {
   const text = `# Doc\n\n\`\`\`md\n${BLOCK}\n\`\`\`\n\n~~~~\n<!-- flowkit:start -->\n~~~~\n`;
   assert.equal(inspectBlock(text).status, 'none');
