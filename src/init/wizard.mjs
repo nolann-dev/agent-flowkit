@@ -5,7 +5,8 @@ const KIND_ORDER = ['skills', 'agents', 'rules'];
 const KIND_LABELS = { skills: 'Skills', agents: 'Agents', rules: 'Rules' };
 
 function selectorIncludes(selector, name) {
-  if (selector === undefined || selector === true || selector === false) return true;
+  if (selector === undefined || selector === true) return true;
+  if (selector === false) return false;
   return 'include' in selector ? selector.include.includes(name) : !selector.exclude.includes(name);
 }
 
@@ -96,7 +97,7 @@ export async function runWizard({
         const toggled = await ask.toggle(KIND_LABELS[kind], items.map((item) => ({
           ...item,
           // A newly enabled kind starts with every item ticked; a saved false means none.
-          selected: selector === false ? true : selectorIncludes(selector, item.name),
+          selected: selectorIncludes(selector, item.name),
         })));
         picked[kind] = items.filter((_, index) => toggled[index]).map((item) => item.name);
       }

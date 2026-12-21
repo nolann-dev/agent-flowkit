@@ -301,6 +301,69 @@ test('a re-run pre-ticks the saved selection and the summary removes deselected 
   assert.deepEqual(result.summary.add, []);
 });
 
+test('a re-run pre-fills a saved false selector as none ticked', async () => {
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [true, true],
+    toggle: [
+      targetTicks(['claude']),
+      [true, false, false],
+      [false, false],
+    ],
+  });
+  const result = await runWizard({
+    ask,
+    repo: REPO,
+    detected: [],
+    existingConfig: {
+      version: 1,
+      targets: ['claude'],
+      mode: 'symlink',
+      select: { skills: false, agents: true, rules: true },
+    },
+    state: { entries: [] },
+    scope: 'project',
+    planFor: NOOP_PLAN,
+  });
+
+  const skillToggle = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Skills');
+  assert.deepEqual(skillToggle.items.map((i) => i.selected), [false, false]);
+  assert.deepEqual(result.config.select, {
+    skills: { exclude: ['alpha', 'beta'] },
+    agents: false,
+    rules: false,
+  });
+});
+
+test('a re-run pre-fills a saved true selector as all ticked', async () => {
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [true, true],
+    toggle: [
+      targetTicks(['claude']),
+      [true, false, false],
+      [true, true],
+    ],
+  });
+  await runWizard({
+    ask,
+    repo: REPO,
+    detected: [],
+    existingConfig: {
+      version: 1,
+      targets: ['claude'],
+      mode: 'symlink',
+      select: { skills: true, agents: true, rules: true },
+    },
+    state: { entries: [] },
+    scope: 'project',
+    planFor: NOOP_PLAN,
+  });
+
+  const skillToggle = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Skills');
+  assert.deepEqual(skillToggle.items.map((i) => i.selected), [true, true]);
+});
+
 test('dependency warnings from planFor appear in the summary and the prompt', async (t) => {
   const source = makeRepo(t);
   const project = tmpDir(t);
