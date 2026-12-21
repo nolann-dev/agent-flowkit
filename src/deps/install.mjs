@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { FlowkitError } from '../errors.mjs';
 import { lstatOrNull } from '../fsutil.mjs';
 
 const STANDARD_ROOTS = ['.agents', '.claude'];
+const VENDOR_MARKER = '.flowkit-vendor';
 
 /** The only external process flowkit ever starts for dependencies is git itself. */
 export const defaultRunGit = (args) => execFileSync('git', args, { stdio: 'pipe', encoding: 'utf8' });
@@ -29,13 +31,22 @@ function standardSourceRoot(home, name, managed) {
   return null;
 }
 
-function git(runGit, args) {
+function git(runGit, args, hooksPath = null) {
+  const command = hooksPath ? ['-c', `core.hooksPath=${hooksPath}`, ...args] : args;
   try {
-    return runGit(args) ?? '';
+    return runGit(command) ?? '';
   } catch (error) {
     if (error instanceof FlowkitError) throw error;
     const detail = String(error.stderr ?? error.message ?? error).trim();
     throw new FlowkitError(`git ${args.join(' ')} failed${detail ? `: ${detail}` : ''}`);
+  }
+}
+
+function readVendorMarker(vendorDir) {
+  try {
+    return fs.readFileSync(path.join(vendorDir, VENDOR_MARKER), 'utf8').trim();
+  } catch {
+    return null;
   }
 }
 
@@ -75,21 +86,32 @@ export function ensureSuperpowers({
       if (!present) {
         fs.mkdirSync(path.dirname(vendorDir), { recursive: true });
         git(runGit, ['clone', '--branch', tag, '--depth', '1', repo, vendorDir]);
+        fs.writeFileSync(path.join(vendorDir, VENDOR_MARKER), repo);
         cloned = true;
       } else {
+        if (readVendorMarker(vendorDir) !== repo) {
+          throw new FlowkitError(
+            `superpowers directory ${vendorDir} is not a flowkit vendor checkout (missing or mismatched ${VENDOR_MARKER}); remove it or install ${repo} at ${tag} there`,
+          );
+        }
         if (lstatOrNull(path.join(vendorDir, '.git')) === null) {
           throw new FlowkitError(
             `superpowers directory ${vendorDir} exists but is not a git checkout; remove it or install ${repo} at ${tag} there`,
           );
         }
-        const remote = String(git(runGit, ['-C', vendorDir, 'config', '--get', 'remote.origin.url'])).trim();
-        if (remote !== repo) {
-          throw new FlowkitError(
-            `superpowers checkout ${vendorDir} has remote ${remote || '(none)'}, expected ${repo}; remove it or install ${repo} at ${tag} there`,
-          );
+        const hooksPath = fs.mkdtempSync(path.join(os.tmpdir(), 'flowkit-git-hooks-'));
+        try {
+          const remote = String(git(runGit, ['-C', vendorDir, 'config', '--get', 'remote.origin.url'], hooksPath)).trim();
+          if (remote !== repo) {
+            throw new FlowkitError(
+              `superpowers checkout ${vendorDir} has remote ${remote || '(none)'}, expected ${repo}; remove it or install ${repo} at ${tag} there`,
+            );
+          }
+          git(runGit, ['-C', vendorDir, 'fetch', '--depth', '1', 'origin', 'tag', tag], hooksPath);
+          git(runGit, ['-C', vendorDir, 'checkout', '--detach', tag], hooksPath);
+        } finally {
+          fs.rmSync(hooksPath, { recursive: true, force: true });
         }
-        git(runGit, ['-C', vendorDir, 'fetch', '--depth', '1', 'origin', 'tag', tag]);
-        git(runGit, ['-C', vendorDir, 'checkout', '--detach', tag]);
       }
       for (const name of unresolved) sources.set(name, vendorDir);
     }

@@ -63,6 +63,13 @@ function gitSpy() {
   return { calls, runGit };
 }
 
+function hooksPath(args) {
+  const index = args.indexOf('-c');
+  if (index === -1) return null;
+  const value = args[index + 1] ?? '';
+  return value.startsWith('core.hooksPath=') ? value.slice('core.hooksPath='.length) : null;
+}
+
 function syncOptions(fixture, extra = {}) {
   return {
     sourceRoot: fixture.sourceRoot,
@@ -129,6 +136,7 @@ test('fresh sync --with-deps clones the pinned tag and links missing skills for 
     'clone', '--branch', 'v7.1.0', '--depth', '1', fixture.remote.url, vendorDir,
   ]);
   assert.equal(git(['-C', vendorDir, 'describe', '--tags', '--exact-match']).trim(), 'v7.1.0');
+  assert.equal(fs.readFileSync(path.join(vendorDir, '.flowkit-vendor'), 'utf8'), fixture.remote.url);
 
   for (const name of ['brainstorming', 'writing-plans']) {
     const source = path.join(vendorDir, 'skills', name);
@@ -165,8 +173,14 @@ test('re-running sync --with-deps is a no-op', { skip: !SYMLINKS }, (t) => {
   const { results } = runSync(options);
   assert.ok(results.every((r) => r.status === 'unchanged'));
   assert.deepEqual(snapshot(fixture.root), before);
-  assert.ok(spy.calls.some((args) => args.includes('fetch')));
-  assert.ok(spy.calls.some((args) => args.includes('checkout')));
+  const fetch = spy.calls.find((args) => args.includes('fetch'));
+  const checkout = spy.calls.find((args) => args.includes('checkout'));
+  assert.ok(fetch);
+  assert.ok(checkout);
+  assert.ok(hooksPath(fetch), 'fetch uses a hooks path');
+  assert.ok(hooksPath(checkout), 'checkout uses a hooks path');
+  assert.equal(hooksPath(fetch), hooksPath(checkout));
+  assert.ok(spy.calls.every((args) => hooksPath(args)), 'every vendor git command uses a hooks path');
 });
 
 test('an existing install in ~/.agents/skills is reused without running git', { skip: !SYMLINKS }, (t) => {
@@ -306,7 +320,10 @@ test('dependency links are removed when their target adapter is no longer select
 test('a non-git vendor directory is refused with its path and nothing is written', (t) => {
   const fixture = makeFixture(t);
   const vendorDir = path.join(fixture.home, '.agents/vendor/obra-superpowers');
-  writeTree(vendorDir, { 'README.md': 'not a checkout\n' });
+  writeTree(vendorDir, {
+    'README.md': 'not a checkout\n',
+    '.flowkit-vendor': fixture.remote.url,
+  });
   const calls = [];
   assert.throws(
     () => runSync(syncOptions(fixture, {
@@ -328,6 +345,7 @@ test('a vendor checkout with a different remote is refused with its path', (t) =
   fs.mkdirSync(vendorDir, { recursive: true });
   git(['init'], { cwd: vendorDir });
   git(['remote', 'add', 'origin', 'https://example.invalid/other.git'], { cwd: vendorDir });
+  fs.writeFileSync(path.join(vendorDir, '.flowkit-vendor'), fixture.remote.url);
   const spy = gitSpy();
   assert.throws(
     () => runSync(syncOptions(fixture, { mode: 'copy', runGit: spy.runGit })),
@@ -336,6 +354,47 @@ test('a vendor checkout with a different remote is refused with its path', (t) =
       && error.message.includes('https://example.invalid/other.git'),
   );
   assert.equal(spy.calls.some((args) => args.includes('fetch')), false);
+  assert.deepEqual(snapshot(fixture.root), {});
+});
+
+test('a vendor checkout without the flowkit marker is refused with its path', (t) => {
+  const fixture = makeFixture(t);
+  const vendorDir = path.join(fixture.home, '.agents/vendor/obra-superpowers');
+  fs.mkdirSync(vendorDir, { recursive: true });
+  git(['init'], { cwd: vendorDir });
+  git(['remote', 'add', 'origin', fixture.remote.url], { cwd: vendorDir });
+  const calls = [];
+  assert.throws(
+    () => runSync(syncOptions(fixture, {
+      mode: 'copy',
+      runGit: (args) => { calls.push(args); throw new Error('git must not run'); },
+    })),
+    (error) => error.name === 'FlowkitError'
+      && error.message.includes(vendorDir)
+      && error.message.includes('.flowkit-vendor'),
+  );
+  assert.deepEqual(calls, []);
+  assert.deepEqual(snapshot(fixture.root), {});
+});
+
+test('a vendor checkout with a different flowkit marker is refused with its path', (t) => {
+  const fixture = makeFixture(t);
+  const vendorDir = path.join(fixture.home, '.agents/vendor/obra-superpowers');
+  fs.mkdirSync(vendorDir, { recursive: true });
+  git(['init'], { cwd: vendorDir });
+  git(['remote', 'add', 'origin', fixture.remote.url], { cwd: vendorDir });
+  fs.writeFileSync(path.join(vendorDir, '.flowkit-vendor'), 'https://example.invalid/other.git');
+  const calls = [];
+  assert.throws(
+    () => runSync(syncOptions(fixture, {
+      mode: 'copy',
+      runGit: (args) => { calls.push(args); throw new Error('git must not run'); },
+    })),
+    (error) => error.name === 'FlowkitError'
+      && error.message.includes(vendorDir)
+      && error.message.includes('.flowkit-vendor'),
+  );
+  assert.deepEqual(calls, []);
   assert.deepEqual(snapshot(fixture.root), {});
 });
 
