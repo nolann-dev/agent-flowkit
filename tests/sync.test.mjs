@@ -146,7 +146,10 @@ test('global scope writes under the given home and rejects project-only targets'
 test('selection installs only selected items and compiles only selected rules', (t) => {
   const { root, sync } = setup(t);
   const { warnings } = sync({ select: { skills: { include: ['demo-skill'] }, agents: false, rules: { exclude: ['00-core.md'] } } });
-  assert.deepEqual(warnings, []);
+  assert.deepEqual(warnings, [
+    'demo-skill: agent demo-agent is not selected → that step runs inline in the current session',
+    'demo-skill: skill other-skill is not selected → demo-skill will say so and offer an installed alternative',
+  ]);
   assert.ok(fs.existsSync(path.join(root, '.agents/skills/demo-skill')));
   assert.equal(fs.existsSync(path.join(root, '.agents/skills/other-skill')), false);
   assert.equal(fs.existsSync(path.join(root, '.agent/agents')), false);

@@ -51,8 +51,9 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', 
   }
   if (targets !== null && repo.issues.length === 0) {
     try {
-      const { plan, warnings } = preparePlan({ sourceRoot, scope, targets, select, strictKinds });
+      const { plan, warnings, dependencyWarnings } = preparePlan({ sourceRoot, scope, targets, select, strictKinds });
       for (const message of warnings) checks.push({ level: 'warn', code: 'selection', message });
+      for (const message of dependencyWarnings) checks.push({ level: 'warn', code: 'dependency', message });
       for (const item of preflight({ root, plan, state, mode })) {
         if (reported.has(item.op.dest)) continue;
         if (item.status === 'conflict') {

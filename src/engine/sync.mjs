@@ -3,6 +3,7 @@ import { FlowkitError } from '../errors.mjs';
 import { loadRepo, formatIssue } from '../repo.mjs';
 import { resolveTargets } from '../adapters/index.mjs';
 import { applySelection } from '../select.mjs';
+import { dependencyWarnings } from '../deps.mjs';
 import { loadState, saveState, dropEntry } from '../state.mjs';
 import { buildPlan } from './plan.mjs';
 import { preflight } from './preflight.mjs';
@@ -12,7 +13,7 @@ import { removeManaged, pruneEmptyDirs } from './remove.mjs';
 /**
  * Validate, select, resolve targets, and build the merged plan. Throws FlowkitError on any
  * problem. `strictKinds` lists kinds whose selection came from CLI flags (unknown names fail).
- * Returns { repo (selected), plan, warnings }.
+ * Returns { repo (selected), plan, warnings (selection), dependencyWarnings }.
  */
 export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKinds = [] }) {
   const loaded = loadRepo(sourceRoot);
@@ -22,7 +23,10 @@ export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKin
   const { repo, warnings } = applySelection(loaded, select, { strictKinds });
   const { adapters, issues } = resolveTargets(targets, scope);
   if (issues.length > 0) throw new FlowkitError(issues.join('\n'));
-  return { repo, plan: buildPlan({ repo, adapters, scope }), warnings };
+  return {
+    repo, plan: buildPlan({ repo, adapters, scope }), warnings,
+    dependencyWarnings: dependencyWarnings(loaded.manifest, repo),
+  };
 }
 
 /** State entries that the plan no longer wants (deselected items or dropped targets). */
@@ -39,7 +43,7 @@ const REMOVE_STATUS = { removed: 'removed', missing: 'already-missing', modified
  * Returns { results: [{ dest, status, reason? }], notes, warnings }.
  */
 export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false, select = {}, strictKinds = [] }) {
-  const { plan, warnings } = preparePlan({ sourceRoot, scope, targets, select, strictKinds });
+  const { plan, warnings, dependencyWarnings: dependencies } = preparePlan({ sourceRoot, scope, targets, select, strictKinds });
   const state = loadState(root);
   const items = preflight({ root, plan, state, mode });
   const conflicts = items.filter((i) => i.status === 'conflict');
@@ -64,5 +68,5 @@ export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false
     pruneEmptyDirs(root, state);
     saveState(root, state);
   }
-  return { results, notes: plan.notes, warnings };
+  return { results, notes: plan.notes, warnings: [...warnings, ...dependencies] };
 }

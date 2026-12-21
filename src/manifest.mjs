@@ -31,17 +31,23 @@ function checkList(issues, field, list) {
 
 function checkEntries(issues, kind, entries) {
   if (!checkObject(issues, kind, entries)) return;
+  let routers = 0;
   for (const [name, entry] of Object.entries(entries)) {
     const field = `${kind}.${name}`;
     if (!validName(name)) issues.push(issue(field, 'must be a valid name'));
-    if (!checkObject(issues, field, entry) || kind !== 'skills' || !Object.hasOwn(entry, 'uses')) continue;
-    if (!checkObject(issues, `${field}.uses`, entry.uses)) continue;
+    if (!checkObject(issues, field, entry) || kind !== 'skills') continue;
+    if (Object.hasOwn(entry, 'router') && typeof entry.router !== 'boolean') {
+      issues.push(issue(`${field}.router`, 'must be a boolean'));
+    }
+    if (entry.router === true) routers++;
+    if (!Object.hasOwn(entry, 'uses') || !checkObject(issues, `${field}.uses`, entry.uses)) continue;
     for (const [key, list] of Object.entries(entry.uses)) {
       const target = `${field}.uses.${key}`;
       if (!kinds.includes(key)) issues.push(issue(target, 'unknown dependency kind'));
       else checkList(issues, target, list);
     }
   }
+  if (routers > 1) issues.push(issue('skills', 'at most one skill may set "router"'));
 }
 
 function validate(manifest) {

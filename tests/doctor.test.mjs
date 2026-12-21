@@ -60,5 +60,5 @@ test('warns about installed items that are no longer selected', (t) => {
   runSync(opts);
   const r = runDoctor({ ...opts, select: { agents: false } });
   assert.equal(r.ok, true);
-  assert.deepEqual(codes(r), ['warn not-selected .agent/agents/demo-agent.md']);
+  assert.deepEqual(codes(r), ['warn dependency', 'warn not-selected .agent/agents/demo-agent.md']);
 });
