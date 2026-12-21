@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ship a working, zero-dependency `flowkit` CLI that validates canonical assets and safely installs, verifies, and removes them for the `dsh` and `pilot-board` targets.
+**Goal:** Ship a working, zero-dependency `flowkit` CLI that validates canonical assets and safely installs (all or a selected subset), verifies, and removes them for the `dsh` and `pilot-board` targets.
 
 **Architecture:** Canonical assets (`skills/`, `agents/`, `rules/`) are loaded and validated into a `repo` object. Each target adapter turns the repo into a list of planned operations (`install` a skill/agent, write a generated `file`, or patch a managed `block` into a Markdown file). The engine merges the operations, classifies each one against the filesystem and `.flowkit/state.json` (`create`/`update`/`unchanged`/`modified`/`conflict`), aborts before writing anything if there is a conflict, and records every write in state so `unlink` can undo it byte-for-byte.
 
@@ -16,9 +16,9 @@ The spec is split into four plans. Each one produces working, testable software.
 
 | Plan | Scope | Status |
 |---|---|---|
-| **1 — Core CLI foundation (this plan)** | Package, validators, rule-block patching, state, `sync`/`unlink`/`doctor`/`build`, `dsh` + `pilot-board` adapters | This document |
-| 2 — Canonical content | `using-flowkit` + 6 `flow-*` skills, 7 agents, 3 rules, per-harness tool maps, `flowkit.manifest.json` + manifest validation, exact v1 skill/agent set check | Next |
-| 3 — Remaining adapters and dependencies | `claude` (incl. `CLAUDE.md` import rules), `codex` TOML, `cursor` MDC, `gemini`, `opencode`, `agents.meta.json`, superpowers discovery + `--with-deps`, duplicate detection, `init` | After 2 |
+| **1 — Core CLI foundation (this plan)** | Package, validators, rule-block patching, selection (§6.6), state, desired-state `sync`/`unlink`/`doctor`/`build`, `dsh` + `pilot-board` adapters | This document |
+| 2 — Canonical content | `using-flowkit` + 6 `flow-*` skills, 7 agents, 3 rules, per-harness tool maps, `flowkit.manifest.json` (pin, required skills, asset inventory, `uses`) + manifest validation | Next |
+| 3 — Remaining adapters and dependencies | `claude` (incl. `CLAUDE.md` import rules), `codex` TOML, `cursor` MDC, `gemini`, `opencode`, `agents.meta.json`, superpowers discovery + `--with-deps`, duplicate detection, dependency warnings, `init` wizard with item selection | After 2 |
 | 4 — Distribution and release | Claude/Codex/Gemini manifests, DSH bundle, CI matrix, README/docs/OSS files, smoke guides | Last |
 
 Plan 1 is deliberately extensible: Plan 3 adds adapters to `src/adapters/index.mjs`, uses the existing `file` op kind for generated agent files, and adds artifacts to `buildArtifacts`.
@@ -56,13 +56,15 @@ Plan 1 is deliberately extensible: Plan 3 adds adapters to `src/adapters/index.m
 | `src/rules/compile.mjs` | Markers and `compileRules()` |
 | `src/rules/block.mjs` | Fence-aware block inspection, insert/replace/remove |
 | `src/repo.mjs` | `loadRepo()` aggregating all assets and issues |
+| `src/select.mjs` | Selection: validate `select`, parse flags, filter the repo |
 | `src/state.mjs` | State and config files |
 | `src/adapters/{dsh,pilot-board,index}.mjs` | Target adapters and target resolution |
 | `src/engine/plan.mjs` | Merge adapter ops; source-root containment |
 | `src/engine/preflight.mjs` | Classify each op against filesystem + state |
 | `src/engine/apply.mjs` | Execute ops, track created dirs, save state per op |
 | `src/engine/sync.mjs` | Validate → plan → preflight → apply |
-| `src/engine/unlink.mjs` | Remove managed items and created dirs |
+| `src/engine/remove.mjs` | Safe removal of one managed item; prune empty created dirs |
+| `src/engine/unlink.mjs` | Remove everything in state |
 | `src/engine/doctor.mjs` | Installation health report |
 | `src/build.mjs` | `dist/` artifacts and `--check` |
 | `tests/*.test.mjs`, `tests/helpers.mjs` | `node:test` suites and shared fixtures |
@@ -680,7 +682,7 @@ git commit -m "feat: validate canonical skills"
 
 **Interfaces:**
 - Consumes: `parseFrontmatter`, `byName`, `checkName`, `checkDescription`.
-- Produces: `MAX_AGENT_BODY_BYTES = 16384`; `loadAgents(root) → { agents: [{ name, file (absolute), description, body }], issues }`. Non-`.md` files in `agents/` (for example the future `agents.meta.json`) are ignored here; Plan 3 validates meta.
+- Produces: `MAX_AGENT_BODY_BYTES = 16384`; `loadAgents(root) → { agents: [{ name, file (absolute), description, body, content }], issues }` (`content` is the raw file text, which pilot-board receives verbatim). Non-`.md` files in `agents/` (for example the future `agents.meta.json`) are ignored here; Plan 3 validates meta.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -700,6 +702,7 @@ test('valid agent loads', (t) => {
   assert.equal(r.agents.length, 1);
   assert.equal(r.agents[0].name, 'demo-agent');
   assert.equal(r.agents[0].description, 'Fixture agent used by tests.');
+  assert.equal(r.agents[0].content, '---\nname: demo-agent\ndescription: Fixture agent used by tests.\n---\n\nYou are a fixture agent.\n');
 });
 
 test('rejects extra frontmatter keys (pilot-board strict shape)', (t) => {
@@ -755,7 +758,10 @@ import { checkName, checkDescription } from './common.mjs';
 export const MAX_AGENT_BODY_BYTES = 16 * 1024;
 const AGENT_KEYS = ['name', 'description'];
 
-/** Load and validate agents/<name>.md in the strict dsh-pilot-board shape. Returns { agents, issues }. */
+/**
+ * Load and validate agents/<name>.md in the strict dsh-pilot-board shape.
+ * Returns { agents: [{ name, file, description, body, content }], issues } where content is the raw file text.
+ */
 export function loadAgents(root) {
   const agentsDir = path.join(root, 'agents');
   const agents = [];
@@ -768,7 +774,8 @@ export function loadAgents(root) {
     const rel = `agents/${entry.name}`;
     const file = path.join(agentsDir, entry.name);
     const before = issues.length;
-    const fm = parseFrontmatter(fs.readFileSync(file, 'utf8'));
+    const content = fs.readFileSync(file, 'utf8');
+    const fm = parseFrontmatter(content);
     if (!fm.ok) {
       issues.push({ file: rel, field: 'frontmatter', message: fm.error });
       continue;
@@ -786,7 +793,7 @@ export function loadAgents(root) {
     if (bytes > MAX_AGENT_BODY_BYTES) {
       issues.push({ file: rel, field: 'body', message: `is ${bytes} bytes; limit is ${MAX_AGENT_BODY_BYTES}` });
     }
-    if (issues.length === before) agents.push({ name: data.name, file, description: data.description, body });
+    if (issues.length === before) agents.push({ name: data.name, file, description: data.description, body, content });
   }
   return { agents, issues };
 }
@@ -1205,15 +1212,233 @@ git commit -m "feat: load and validate the canonical asset repo"
 
 ---
 
-### Task 8: State and config store
+### Task 8: Selection (selective install)
+
+**Files:**
+- Create: `src/errors.mjs`
+- Create: `src/select.mjs`
+- Test: `tests/select.test.mjs`
+
+**Interfaces:**
+- Consumes: `compileRules` (Task 5), `loadRepo` (Task 7, tests only).
+- Produces: `class FlowkitError(message, exitCode = 1)`.
+- Produces: `KINDS` (`{ skills, agents, rules }` → name accessor; rule names are filenames), `selectorProblem(selector) → string|null`, `validateSelect(select) → string[]`, `parseSelectFlag(kind, value) → true|false|{include}|{exclude}` (throws a usage `FlowkitError`), `applySelection(repo, select = {}, { strictKinds = [] }) → { repo, warnings }`. The returned repo is a filtered copy whose `rulesBlock` is recompiled from the selected rules, or `null` when none are selected.
+
+Selector forms (spec §6.6): `true` or absent = all; `false` = none; `{ "include": [...] }` = only these (future items not installed); `{ "exclude": [...] }` = all but these (future items installed).
+
+- [ ] **Step 1: Write the failing test**
+
+`tests/select.test.mjs`:
+
+```js
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadRepo } from '../src/repo.mjs';
+import { applySelection, parseSelectFlag, validateSelect } from '../src/select.mjs';
+import { makeRepo } from './helpers.mjs';
+
+const names = (repo) => ({
+  skills: repo.skills.map((s) => s.name),
+  agents: repo.agents.map((a) => a.name),
+  rules: repo.rules.map((r) => r.name),
+});
+
+test('no selection keeps everything', (t) => {
+  const repo = loadRepo(makeRepo(t));
+  const { repo: out, warnings } = applySelection(repo, {});
+  assert.deepEqual(names(out), names(repo));
+  assert.equal(out.rulesBlock, repo.rulesBlock);
+  assert.deepEqual(warnings, []);
+});
+
+test('true, false, include, and exclude selectors', (t) => {
+  const repo = loadRepo(makeRepo(t));
+  const { repo: out } = applySelection(repo, {
+    skills: { exclude: ['other-skill'] },
+    agents: false,
+    rules: { include: ['10-extra.md'] },
+  });
+  assert.deepEqual(names(out), { skills: ['demo-skill'], agents: [], rules: ['10-extra.md'] });
+  assert.equal(out.rulesBlock, '<!-- flowkit:start -->\n# Extra\n\nDelegate politely.\n<!-- flowkit:end -->');
+  assert.deepEqual(names(repo).skills, ['demo-skill', 'other-skill'], 'input repo is not mutated');
+});
+
+test('no selected rules means no rules block', (t) => {
+  const { repo } = applySelection(loadRepo(makeRepo(t)), { rules: false });
+  assert.equal(repo.rulesBlock, null);
+});
+
+test('unknown names warn from config and fail from flags', (t) => {
+  const repo = loadRepo(makeRepo(t));
+  const { warnings } = applySelection(repo, { skills: { include: ['demo-skill', 'gone'] } });
+  assert.deepEqual(warnings, ['select.skills: "gone" does not exist (known: demo-skill, other-skill); ignored']);
+  assert.throws(
+    () => applySelection(repo, { agents: { include: ['typo'] } }, { strictKinds: ['agents'] }),
+    (e) => e.exitCode === 2 && /select\.agents: "typo" does not exist/.test(e.message),
+  );
+});
+
+test('parseSelectFlag forms', () => {
+  assert.equal(parseSelectFlag('skills', 'all'), true);
+  assert.equal(parseSelectFlag('skills', 'none'), false);
+  assert.deepEqual(parseSelectFlag('skills', 'a, b'), { include: ['a', 'b'] });
+  assert.deepEqual(parseSelectFlag('skills', '-a,-b'), { exclude: ['a', 'b'] });
+  assert.throws(() => parseSelectFlag('skills', 'a,-b'), /cannot mix/);
+  assert.throws(() => parseSelectFlag('rules', ' , '), /needs all, none/);
+});
+
+test('validateSelect reports malformed selectors', () => {
+  assert.deepEqual(validateSelect(undefined), []);
+  assert.deepEqual(validateSelect({ skills: true, agents: { include: ['x'] }, rules: { exclude: [] } }), []);
+  assert.deepEqual(validateSelect({ plugins: true }), ['select.plugins: unknown kind (expected skills, agents, rules)']);
+  assert.deepEqual(validateSelect({ skills: { include: ['a'], exclude: ['b'] } }), [
+    'select.skills: must have exactly one key: "include" or "exclude"',
+  ]);
+  assert.deepEqual(validateSelect({ agents: { include: [1] } }), ['select.agents: "include" must be an array of names']);
+  assert.deepEqual(validateSelect({ rules: 'all' }), [
+    'select.rules: must be true, false, { "include": [...] }, or { "exclude": [...] }',
+  ]);
+  assert.deepEqual(validateSelect([]), ['select must be an object']);
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `node --test tests/select.test.mjs`
+Expected: FAIL with `Cannot find module '.../src/select.mjs'`.
+
+- [ ] **Step 3: Write the error type**
+
+`src/errors.mjs`:
+
+```js
+/** Expected, user-facing failure. exitCode 1 = operational error, 2 = usage error. */
+export class FlowkitError extends Error {
+  constructor(message, exitCode = 1) {
+    super(message);
+    this.name = 'FlowkitError';
+    this.exitCode = exitCode;
+  }
+}
+```
+
+- [ ] **Step 4: Write the selection module**
+
+`src/select.mjs`:
+
+```js
+import { FlowkitError } from './errors.mjs';
+import { compileRules } from './rules/compile.mjs';
+
+/** Selectable asset kinds and how to read an item's selectable name. */
+export const KINDS = {
+  skills: (s) => s.name,
+  agents: (a) => a.name,
+  rules: (r) => r.name,
+};
+
+/**
+ * Selector forms (spec §6.6): true | false | { include: string[] } | { exclude: string[] }.
+ * Returns a problem string, or null when the selector is well-formed.
+ */
+export function selectorProblem(selector) {
+  if (selector === true || selector === false) return null;
+  if (selector === null || typeof selector !== 'object' || Array.isArray(selector)) {
+    return 'must be true, false, { "include": [...] }, or { "exclude": [...] }';
+  }
+  const keys = Object.keys(selector);
+  if (keys.length !== 1 || !['include', 'exclude'].includes(keys[0])) {
+    return 'must have exactly one key: "include" or "exclude"';
+  }
+  const names = selector[keys[0]];
+  if (!Array.isArray(names) || !names.every((n) => typeof n === 'string' && n !== '')) {
+    return `"${keys[0]}" must be an array of names`;
+  }
+  return null;
+}
+
+/** Validate a config `select` object. Returns problem strings. */
+export function validateSelect(select) {
+  if (select === undefined) return [];
+  if (select === null || typeof select !== 'object' || Array.isArray(select)) return ['select must be an object'];
+  const problems = [];
+  for (const [kind, selector] of Object.entries(select)) {
+    if (!(kind in KINDS)) problems.push(`select.${kind}: unknown kind (expected ${Object.keys(KINDS).join(', ')})`);
+    else {
+      const problem = selectorProblem(selector);
+      if (problem) problems.push(`select.${kind}: ${problem}`);
+    }
+  }
+  return problems;
+}
+
+/** Parse --skills/--agents/--rules: all | none | a,b | -a,-b. Throws a usage FlowkitError. */
+export function parseSelectFlag(kind, value) {
+  if (value === 'all') return true;
+  if (value === 'none') return false;
+  const parts = value.split(',').map((s) => s.trim()).filter(Boolean);
+  if (parts.length === 0) throw new FlowkitError(`--${kind} needs all, none, or a comma list of names`, 2);
+  const excluded = parts.filter((p) => p.startsWith('-'));
+  if (excluded.length > 0 && excluded.length < parts.length) {
+    throw new FlowkitError(`--${kind} cannot mix included and -excluded names`, 2);
+  }
+  return excluded.length > 0 ? { exclude: excluded.map((p) => p.slice(1)) } : { include: parts };
+}
+
+function isSelected(selector, name) {
+  if (selector === undefined || selector === true) return true;
+  if (selector === false) return false;
+  return 'include' in selector ? selector.include.includes(name) : !selector.exclude.includes(name);
+}
+
+/**
+ * Filter a loaded repo by `select`. Unknown names warn, except for kinds listed in
+ * `strictKinds` (names from CLI flags), where they are a usage error.
+ * Returns { repo, warnings }; repo.rulesBlock is null when no rules are selected.
+ */
+export function applySelection(repo, select = {}, { strictKinds = [] } = {}) {
+  const warnings = [];
+  const filtered = { ...repo };
+  for (const [kind, nameOf] of Object.entries(KINDS)) {
+    const selector = select[kind];
+    const known = new Set(repo[kind].map(nameOf));
+    const listed = selector && typeof selector === 'object' ? selector.include ?? selector.exclude : [];
+    for (const name of listed) {
+      if (known.has(name)) continue;
+      const message = `select.${kind}: "${name}" does not exist (known: ${[...known].join(', ') || 'none'})`;
+      if (strictKinds.includes(kind)) throw new FlowkitError(message, 2);
+      warnings.push(`${message}; ignored`);
+    }
+    filtered[kind] = repo[kind].filter((item) => isSelected(selector, nameOf(item)));
+  }
+  filtered.rulesBlock = filtered.rules.length > 0 ? compileRules(filtered.rules) : null;
+  return { repo: filtered, warnings };
+}
+```
+
+- [ ] **Step 5: Run test to verify it passes**
+
+Run: `node --test tests/select.test.mjs`
+Expected: PASS, 6 tests.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/errors.mjs src/select.mjs tests/select.test.mjs
+git commit -m "feat: selection of skills, agents, and rules"
+```
+
+---
+
+### Task 9: State and config store
 
 **Files:**
 - Create: `src/state.mjs`
 - Test: `tests/state.test.mjs`
 
 **Interfaces:**
-- Consumes: `writeFileAtomic`.
-- Produces: `MODES = ['symlink', 'copy']`, `flowkitDir(root)`, `loadState(root) → { version: 1, entries, dirs }`, `saveState(root, state)` (an empty state deletes `state.json` and an empty `.flowkit/`), `findEntry(state, dest) → entry|null`, `putEntry(state, entry)`, `dropEntry(state, dest)`, `loadConfig(root) → { version?, targets?: 'all'|string[], mode?: 'symlink'|'copy' }`.
+- Consumes: `writeFileAtomic`, `validateSelect`.
+- Produces: `MODES = ['symlink', 'copy']`, `flowkitDir(root)`, `loadState(root) → { version: 1, entries, dirs }`, `saveState(root, state)` (an empty state deletes `state.json` and an empty `.flowkit/`), `findEntry(state, dest) → entry|null`, `putEntry(state, entry)`, `dropEntry(state, dest)`, `loadConfig(root) → { version?, targets?: 'all'|string[], mode?: 'symlink'|'copy', select? }` (throws `Error` with the file path on invalid content).
 - Entry shapes (dest is POSIX, relative to the scope root): `{ kind: 'link', dest, src }`, `{ kind: 'copy', dest, src, hash }`, `{ kind: 'file', dest, hash }`, `{ kind: 'block', dest, hash, sep, createdFile }`.
 
 - [ ] **Step 1: Write the failing test**
@@ -1276,6 +1501,10 @@ test('loadConfig validates mode and targets', (t) => {
   assert.throws(() => loadConfig(root), /mode must be one of symlink, copy/);
   writeTree(root, { '.flowkit/config.json': '{"targets":"dsh"}' });
   assert.throws(() => loadConfig(root), /targets must be "all" or an array/);
+  writeTree(root, { '.flowkit/config.json': '{"select":{"skills":{"include":["a"],"exclude":["b"]}}}' });
+  assert.throws(() => loadConfig(root), /select\.skills: must have exactly one key/);
+  writeTree(root, { '.flowkit/config.json': '{"select":{"skills":{"exclude":["x"]},"rules":false}}' });
+  assert.deepEqual(loadConfig(root).select, { skills: { exclude: ['x'] }, rules: false });
 });
 ```
 
@@ -1292,6 +1521,7 @@ Expected: FAIL with `Cannot find module '.../src/state.mjs'`.
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from './fsutil.mjs';
+import { validateSelect } from './select.mjs';
 
 export const MODES = ['symlink', 'copy'];
 
@@ -1346,7 +1576,7 @@ export function dropEntry(state, dest) {
   state.entries = state.entries.filter((e) => e.dest !== dest);
 }
 
-/** Read .flowkit/config.json under root: { version?, targets?, mode? }. Missing file → {}. */
+/** Read .flowkit/config.json under root: { version?, targets?, mode?, select? }. Missing file → {}. */
 export function loadConfig(root) {
   const file = path.join(flowkitDir(root), 'config.json');
   if (!fs.existsSync(file)) return {};
@@ -1358,6 +1588,8 @@ export function loadConfig(root) {
   if (t !== undefined && t !== 'all' && !(Array.isArray(t) && t.every((x) => typeof x === 'string'))) {
     throw new Error(`${file}: targets must be "all" or an array of target names`);
   }
+  const problems = validateSelect(config.select);
+  if (problems.length > 0) throw new Error(`${file}: ${problems.join('; ')}`);
   return config;
 }
 ```
@@ -1376,18 +1608,16 @@ git commit -m "feat: add state and config store"
 
 ---
 
-### Task 9: Target adapters and plan builder
+### Task 10: Target adapters and plan builder
 
 **Files:**
-- Create: `src/errors.mjs`
 - Create: `src/adapters/dsh.mjs`, `src/adapters/pilot-board.mjs`, `src/adapters/index.mjs`
 - Create: `src/engine/plan.mjs`
 - Test: `tests/adapters.test.mjs`, `tests/plan.test.mjs`
 
 **Interfaces:**
-- Consumes: `loadRepo`.
-- Produces: `class FlowkitError(message, exitCode = 1)`.
-- Produces: adapter shape `{ name, scopes: ('project'|'global')[], plan({ repo, scope }) → { ops, notes: string[] } }` with ops:
+- Consumes: `loadRepo`, `FlowkitError`.
+- Produces: the adapter shape `{ name, scopes: ('project'|'global')[], plan({ repo, scope }) → { ops, notes: string[] } }`. Adapters only see the already-selected repo and plan no `block` op when `repo.rulesBlock` is `null`. Op kinds:
   - `{ kind: 'install', src (absolute, inside repo.root), dest, isDir }`
   - `{ kind: 'file', dest, content }` (used by Plan 3)
   - `{ kind: 'block', dest, content }`
@@ -1400,7 +1630,7 @@ Verified target paths for this plan (spec §6.2):
 |---|---|---|---|---|
 | `dsh` | project | `.agents/skills/<name>` | — | `AGENTS.md` |
 | `dsh` | global | `~/.agents/skills/<name>` | — | `~/.agents/AGENTS.md` |
-| `pilot-board` | project only | `.agent/skills/<name>` | `.agent/agents/<name>.md` (canonical, verbatim) | `AGENTS.md` |
+| `pilot-board` | project only | `.agent/skills/<name>` | `.agent/agents/<name>.md`: canonical bytes written as a regular file (`file` op), because the board rejects symlinked agent files | `AGENTS.md` |
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1428,14 +1658,20 @@ test('dsh plans shared skills and AGENTS.md for each scope', (t) => {
   assert.equal(global.ops.at(-1).dest, '.agents/AGENTS.md');
 });
 
+test('adapters plan no block when no rules are selected', (t) => {
+  const repo = { ...loadRepo(makeRepo(t)), rulesBlock: null };
+  assert.equal(dsh.plan({ repo, scope: 'project' }).ops.some((o) => o.kind === 'block'), false);
+  assert.equal(pilotBoard.plan({ repo, scope: 'project' }).ops.some((o) => o.kind === 'block'), false);
+});
+
 test('pilot-board plans .agent skills, strict agents, AGENTS.md, and a model-mapping note', (t) => {
   const repo = loadRepo(makeRepo(t));
   const { ops, notes } = pilotBoard.plan({ repo, scope: 'project' });
   assert.deepEqual(ops.map((o) => `${o.kind} ${o.dest}`), [
     'install .agent/skills/demo-skill', 'install .agent/skills/other-skill',
-    'install .agent/agents/demo-agent.md', 'block AGENTS.md',
+    'file .agent/agents/demo-agent.md', 'block AGENTS.md',
   ]);
-  assert.equal(ops[2].isDir, false);
+  assert.equal(ops[2].content, repo.agents[0].content, 'agent is a regular file with canonical bytes');
   assert.match(notes[0], /map a model to each agent on the board \(demo-agent\)/);
 });
 
@@ -1492,24 +1728,9 @@ test('assertInside rejects paths outside the source root', () => {
 - [ ] **Step 2: Run tests to verify they fail**
 
 Run: `node --test tests/adapters.test.mjs tests/plan.test.mjs`
-Expected: FAIL with `Cannot find module '.../src/adapters/index.mjs'` and `'.../src/engine/plan.mjs'`.
+Expected: FAIL with `Cannot find module '.../src/adapters/dsh.mjs'` and `'.../src/engine/plan.mjs'`.
 
-- [ ] **Step 3: Write the error type**
-
-`src/errors.mjs`:
-
-```js
-/** Expected, user-facing failure. exitCode 1 = operational error, 2 = usage error. */
-export class FlowkitError extends Error {
-  constructor(message, exitCode = 1) {
-    super(message);
-    this.name = 'FlowkitError';
-    this.exitCode = exitCode;
-  }
-}
-```
-
-- [ ] **Step 4: Write the adapters**
+- [ ] **Step 3: Write the adapters**
 
 `src/adapters/dsh.mjs`:
 
@@ -1523,7 +1744,9 @@ export default {
   scopes: ['project', 'global'],
   plan({ repo, scope }) {
     const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `.agents/skills/${s.name}`, isDir: true }));
-    ops.push({ kind: 'block', dest: scope === 'global' ? '.agents/AGENTS.md' : 'AGENTS.md', content: repo.rulesBlock });
+    if (repo.rulesBlock) {
+      ops.push({ kind: 'block', dest: scope === 'global' ? '.agents/AGENTS.md' : 'AGENTS.md', content: repo.rulesBlock });
+    }
     return { ops, notes: [] };
   },
 };
@@ -1535,6 +1758,8 @@ export default {
 /**
  * dsh-pilot-board (project only): skills in .agent/skills, strict canonical agents in
  * .agent/agents/<name>.md, shared rules in the project AGENTS.md.
+ * The board rejects symlinked agent files, so agents are always written as regular,
+ * hash-tracked files (op kind 'file') carrying the canonical bytes, even in symlink mode.
  */
 export default {
   name: 'pilot-board',
@@ -1542,9 +1767,9 @@ export default {
   plan({ repo }) {
     const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `.agent/skills/${s.name}`, isDir: true }));
     for (const a of repo.agents) {
-      ops.push({ kind: 'install', src: a.file, dest: `.agent/agents/${a.name}.md`, isDir: false });
+      ops.push({ kind: 'file', dest: `.agent/agents/${a.name}.md`, content: a.content });
     }
-    ops.push({ kind: 'block', dest: 'AGENTS.md', content: repo.rulesBlock });
+    if (repo.rulesBlock) ops.push({ kind: 'block', dest: 'AGENTS.md', content: repo.rulesBlock });
     const notes = repo.agents.length === 0 ? [] : [
       `pilot-board: map a model to each agent on the board (${repo.agents.map((a) => a.name).join(', ')}); flowkit never edits board storage.`,
     ];
@@ -1592,7 +1817,7 @@ export function resolveTargets(requested, scope) {
 }
 ```
 
-- [ ] **Step 5: Write the plan builder**
+- [ ] **Step 4: Write the plan builder**
 
 `src/engine/plan.mjs`:
 
@@ -1636,21 +1861,161 @@ export function buildPlan({ repo, adapters, scope }) {
 }
 ```
 
-- [ ] **Step 6: Run tests to verify they pass**
+- [ ] **Step 5: Run tests to verify they pass**
 
 Run: `node --test tests/adapters.test.mjs tests/plan.test.mjs`
-Expected: PASS, 7 tests.
+Expected: PASS, 8 tests.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add src/errors.mjs src/adapters src/engine/plan.mjs tests/adapters.test.mjs tests/plan.test.mjs
+git add src/adapters src/engine/plan.mjs tests/adapters.test.mjs tests/plan.test.mjs
 git commit -m "feat: add dsh and pilot-board adapters and plan builder"
 ```
 
 ---
 
-### Task 10: Preflight, apply, and sync
+### Task 11: Safe removal primitives
+
+**Files:**
+- Create: `src/engine/remove.mjs`
+- Test: `tests/remove.test.mjs`
+
+**Interfaces:**
+- Consumes: fs utilities, `inspectBlock`, `removeBlock`.
+- Produces: `removeManaged(root, entry) → 'removed'|'missing'|'modified'` (removes only what is byte-identical to what flowkit wrote; a block file is deleted only if flowkit created it and it becomes empty), and `pruneEmptyDirs(root, state)` (removes empty directories in `state.dirs` deepest-first and drops them from the list; non-empty ones stay tracked). Both `sync` (removing deselected items) and `unlink` use these.
+
+- [ ] **Step 1: Write the failing test**
+
+`tests/remove.test.mjs`:
+
+```js
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { removeManaged, pruneEmptyDirs } from '../src/engine/remove.mjs';
+import { hashPath, sha256 } from '../src/fsutil.mjs';
+import { tmpDir, writeTree, snapshot } from './helpers.mjs';
+
+const BLOCK = '<!-- flowkit:start -->\nx\n<!-- flowkit:end -->';
+
+test('removes an intact link, reports a retargeted one', (t) => {
+  const root = tmpDir(t);
+  writeTree(root, { 'src/a/SKILL.md': 'a', 'src/b/SKILL.md': 'b' });
+  fs.symlinkSync(path.join(root, 'src/a'), path.join(root, 'link'), 'dir');
+  assert.equal(removeManaged(root, { kind: 'link', dest: 'other', src: path.join(root, 'src/a') }), 'missing');
+  assert.equal(removeManaged(root, { kind: 'link', dest: 'link', src: path.join(root, 'src/b') }), 'modified');
+  assert.equal(removeManaged(root, { kind: 'link', dest: 'link', src: path.join(root, 'src/a') }), 'removed');
+  assert.equal(fs.existsSync(path.join(root, 'link')), false);
+  assert.equal(fs.existsSync(path.join(root, 'src/a/SKILL.md')), true, 'link target untouched');
+});
+
+test('removes intact copies and files by hash, keeps edited ones', (t) => {
+  const root = tmpDir(t);
+  writeTree(root, { 'copy/SKILL.md': 'c', 'gen.toml': 'g' });
+  const copyHash = hashPath(path.join(root, 'copy'));
+  fs.writeFileSync(path.join(root, 'gen.toml'), 'edited');
+  assert.equal(removeManaged(root, { kind: 'file', dest: 'gen.toml', hash: sha256('g') }), 'modified');
+  assert.equal(removeManaged(root, { kind: 'copy', dest: 'copy', src: '/x', hash: copyHash }), 'removed');
+  assert.deepEqual(snapshot(root), { 'gen.toml': 'edited' });
+});
+
+test('removes a block, deleting the file only if flowkit created it', (t) => {
+  const root = tmpDir(t);
+  writeTree(root, { 'A.md': `${BLOCK}\n`, 'B.md': `${BLOCK}\n`, 'C.md': `mine\n\n${BLOCK}\n` });
+  const entry = (dest, extra) => ({ kind: 'block', dest, hash: sha256(BLOCK), sep: '', createdFile: false, ...extra });
+  assert.equal(removeManaged(root, entry('A.md', { createdFile: true })), 'removed');
+  assert.equal(removeManaged(root, entry('B.md')), 'removed');
+  assert.equal(removeManaged(root, entry('C.md', { sep: '\n' })), 'removed');
+  assert.deepEqual(snapshot(root), { 'B.md': '', 'C.md': 'mine\n' });
+  assert.equal(removeManaged(root, entry('C.md', { sep: '\n' })), 'missing');
+});
+
+test('pruneEmptyDirs removes only empty tracked dirs, deepest first', (t) => {
+  const root = tmpDir(t);
+  writeTree(root, { 'a/keep/user.md': 'u' });
+  fs.mkdirSync(path.join(root, 'a/empty/deeper'), { recursive: true });
+  const state = { version: 1, entries: [], dirs: ['a', 'a/empty', 'a/empty/deeper', 'gone'] };
+  pruneEmptyDirs(root, state);
+  assert.deepEqual(state.dirs, ['a']);
+  assert.deepEqual(snapshot(root), { 'a/': 'dir', 'a/keep/': 'dir', 'a/keep/user.md': 'u' });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `node --test tests/remove.test.mjs`
+Expected: FAIL with `Cannot find module '.../src/engine/remove.mjs'`.
+
+- [ ] **Step 3: Write the implementation**
+
+`src/engine/remove.mjs`:
+
+```js
+import fs from 'node:fs';
+import path from 'node:path';
+import { hashPath, sha256, lstatOrNull, linkPointsTo, writeFileAtomic } from '../fsutil.mjs';
+import { inspectBlock, removeBlock } from '../rules/block.mjs';
+
+/**
+ * Remove one managed entry only if it is still exactly what flowkit wrote.
+ * Returns 'removed' | 'missing' | 'modified' (modified items are left on disk).
+ */
+export function removeManaged(root, entry) {
+  const abs = path.join(root, entry.dest);
+  const st = lstatOrNull(abs);
+  if (!st) return 'missing';
+  if (entry.kind === 'link') {
+    if (!st.isSymbolicLink() || !linkPointsTo(abs, entry.src)) return 'modified';
+    fs.unlinkSync(abs);
+    return 'removed';
+  }
+  if (entry.kind === 'copy' || entry.kind === 'file') {
+    if (st.isSymbolicLink() || hashPath(abs) !== entry.hash) return 'modified';
+    fs.rmSync(abs, { recursive: true, force: true });
+    return 'removed';
+  }
+  const text = fs.readFileSync(abs, 'utf8');
+  const found = inspectBlock(text);
+  if (found.status === 'none') return 'missing';
+  if (found.status === 'conflict') return 'modified';
+  if (sha256(text.slice(found.block.start, found.block.end)) !== entry.hash) return 'modified';
+  const next = removeBlock(text, entry.sep);
+  if (next === '' && entry.createdFile) fs.unlinkSync(abs);
+  else writeFileAtomic(abs, next);
+  return 'removed';
+}
+
+/** Remove flowkit-created directories that are now empty (deepest first); keep the rest tracked. */
+export function pruneEmptyDirs(root, state) {
+  for (const rel of [...state.dirs].reverse()) {
+    const abs = path.join(root, rel);
+    const st = lstatOrNull(abs);
+    if (!st) state.dirs = state.dirs.filter((d) => d !== rel);
+    else if (st.isDirectory() && fs.readdirSync(abs).length === 0) {
+      fs.rmdirSync(abs);
+      state.dirs = state.dirs.filter((d) => d !== rel);
+    }
+  }
+}
+```
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `node --test tests/remove.test.mjs`
+Expected: PASS, 4 tests.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/engine/remove.mjs tests/remove.test.mjs
+git commit -m "feat: safe removal of managed items and empty dirs"
+```
+
+---
+
+### Task 12: Preflight, apply, and desired-state sync
 
 **Files:**
 - Create: `src/engine/preflight.mjs`
@@ -1659,10 +2024,10 @@ git commit -m "feat: add dsh and pilot-board adapters and plan builder"
 - Test: `tests/sync.test.mjs`
 
 **Interfaces:**
-- Consumes: `buildPlan`, `resolveTargets`, `loadRepo`, `formatIssue`, state functions, block functions, fs utilities, `FlowkitError`.
-- Produces: `classify({ root, op, entry, mode }) → { status, reason? }`; `preflight({ root, plan, state, mode }) → [{ op, entry, status, reason? }]`.
+- Consumes: `loadRepo`, `formatIssue`, `applySelection`, `resolveTargets`, `buildPlan`, state functions, block functions, `removeManaged`, `pruneEmptyDirs`, fs utilities, `FlowkitError`.
+- Produces: `classify({ root, op, entry, mode }) → { status, reason? }`; `realDest(root, dest) → string`; `preflight({ root, plan, state, mode }) → [{ op, entry, status, reason? }]`.
 - Produces: `applyPlan({ root, items, state, mode, dryRun }) → [{ dest, status, reason? }]`.
-- Produces: `preparePlan({ sourceRoot, scope, targets }) → { repo, plan }` (throws `FlowkitError`); `runSync({ sourceRoot, root, scope, targets, mode, dryRun }) → { results, notes }`.
+- Produces: `preparePlan({ sourceRoot, scope, targets, select, strictKinds }) → { repo, plan, warnings }` (throws `FlowkitError`), `staleEntries(state, plan) → entry[]`, and `runSync({ sourceRoot, root, scope, targets, mode, dryRun, select, strictKinds }) → { results, notes, warnings }`. Result statuses: `create`, `update`, `unchanged`, `modified`, `shared` (planned items); `removed`, `already-missing`, `kept-modified` (stale items); `remove` (stale items in a dry run).
 
 Status rules (the core safety contract):
 
@@ -1671,7 +2036,9 @@ Status rules (the core safety contract):
 | Absent | `create` | `create` | `create` |
 | Present | `conflict` → abort, nothing written | `unchanged` or `update` | `modified` → reported, skipped |
 
-A block file that exists without markers is `create` (insert). An existing marked block with no state entry is adopted (`update`), because the markers declare flowkit ownership.
+A block file that exists without markers is `create` (insert). An existing marked block with no state entry is adopted (`update`), because the markers declare flowkit ownership. After applying the plan, every state entry the plan no longer contains (a deselected item or a dropped target) is removed with `removeManaged`, then empty flowkit-created directories are pruned. `sync` is a desired-state operation (spec §6.6).
+
+Aliased destinations: dsh-pilot-board may link `.agents/skills` → `../.agent/skills`. Then `.agents/skills/x` and `.agent/skills/x` are the same real path. `preflight` resolves each destination's real location (`realDest`). The first op for a location is classified normally; later ops for the same location become `shared` and are skipped.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1698,7 +2065,9 @@ test('fresh project sync links skills and agents and writes the rules block', (t
   const { results, notes } = sync();
   assert.ok(results.every((r) => r.status === 'create'));
   assert.equal(fs.readlinkSync(path.join(root, '.agents/skills/demo-skill')), path.join(sourceRoot, 'skills/demo-skill'));
-  assert.equal(fs.readlinkSync(path.join(root, '.agent/agents/demo-agent.md')), path.join(sourceRoot, 'agents/demo-agent.md'));
+  const agentFile = path.join(root, '.agent/agents/demo-agent.md');
+  assert.equal(fs.lstatSync(agentFile).isFile(), true, 'pilot-board agents are regular files, never symlinks');
+  assert.equal(fs.readFileSync(agentFile, 'utf8'), fs.readFileSync(path.join(sourceRoot, 'agents/demo-agent.md'), 'utf8'));
   assert.match(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'), /^<!-- flowkit:start -->\n# Core/);
   assert.deepEqual(loadState(root).dirs, ['.agents', '.agents/skills', '.agent', '.agent/skills', '.agent/agents']);
   assert.equal(notes.length, 1);
@@ -1785,6 +2154,29 @@ test('invalid assets abort before writing', (t) => {
   assert.deepEqual(snapshot(root), {});
 });
 
+test('agent source changes update the pilot-board copy; user edits are kept', (t) => {
+  const { sourceRoot, root, sync } = setup(t);
+  sync();
+  writeTree(sourceRoot, { 'agents/demo-agent.md': '---\nname: demo-agent\ndescription: Fixture agent used by tests.\n---\n\nUpdated.\n' });
+  const second = sync();
+  assert.equal(second.results.find((r) => r.dest === '.agent/agents/demo-agent.md').status, 'update');
+  assert.match(fs.readFileSync(path.join(root, '.agent/agents/demo-agent.md'), 'utf8'), /Updated\./);
+  fs.writeFileSync(path.join(root, '.agent/agents/demo-agent.md'), 'mine');
+  assert.equal(sync().results.find((r) => r.dest === '.agent/agents/demo-agent.md').status, 'modified');
+});
+
+test('dests aliased through a symlinked parent are written once (pilot-board layout)', (t) => {
+  const { root, sync } = setup(t);
+  fs.mkdirSync(path.join(root, '.agent/skills'), { recursive: true });
+  fs.mkdirSync(path.join(root, '.agents'));
+  fs.symlinkSync('../.agent/skills', path.join(root, '.agents/skills'), 'dir');
+  const { results } = sync();
+  const item = results.find((r) => r.dest === '.agent/skills/demo-skill');
+  assert.deepEqual([item.status, item.reason], ['shared', 'same location as .agents/skills/demo-skill']);
+  assert.ok(fs.lstatSync(path.join(root, '.agent/skills/demo-skill')).isSymbolicLink());
+  assert.ok(sync().results.every((r) => r.status === 'unchanged' || r.status === 'shared'));
+});
+
 test('global scope writes under the given home and rejects project-only targets', (t) => {
   const sourceRoot = makeRepo(t);
   const home = tmpDir(t);
@@ -1796,6 +2188,53 @@ test('global scope writes under the given home and rejects project-only targets'
     () => runSync({ sourceRoot, root: home, scope: 'global', targets: ['pilot-board'], mode: 'symlink' }),
     /target "pilot-board" does not support global scope/,
   );
+});
+
+test('selection installs only selected items and compiles only selected rules', (t) => {
+  const { root, sync } = setup(t);
+  const { warnings } = sync({ select: { skills: { include: ['demo-skill'] }, agents: false, rules: { exclude: ['00-core.md'] } } });
+  assert.deepEqual(warnings, []);
+  assert.ok(fs.existsSync(path.join(root, '.agents/skills/demo-skill')));
+  assert.equal(fs.existsSync(path.join(root, '.agents/skills/other-skill')), false);
+  assert.equal(fs.existsSync(path.join(root, '.agent/agents')), false);
+  const agentsMd = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+  assert.ok(agentsMd.includes('# Extra') && !agentsMd.includes('# Core'));
+});
+
+test('deselected items are removed on the next sync; dry run only lists them', (t) => {
+  const { root, sync } = setup(t);
+  writeTree(root, { 'AGENTS.md': 'mine\n' });
+  sync();
+  const dry = sync({ dryRun: true, select: { skills: { exclude: ['other-skill'] }, agents: false, rules: false } });
+  assert.deepEqual(dry.results.filter((r) => r.status === 'remove').map((r) => r.dest).sort(), [
+    '.agent/agents/demo-agent.md', '.agent/skills/other-skill', '.agents/skills/other-skill', 'AGENTS.md',
+  ]);
+  assert.ok(fs.existsSync(path.join(root, '.agents/skills/other-skill')), 'dry run removed nothing');
+  const real = sync({ select: { skills: { exclude: ['other-skill'] }, agents: false, rules: false } });
+  assert.equal(real.results.filter((r) => r.status === 'removed').length, 4);
+  assert.equal(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'), 'mine\n');
+  assert.equal(fs.existsSync(path.join(root, '.agent/agents')), false, 'empty flowkit dir pruned');
+  assert.ok(fs.existsSync(path.join(root, '.agent/skills/demo-skill')));
+});
+
+test('dropping a target removes its items; user-edited copies are kept', (t) => {
+  const { root, sync } = setup(t);
+  sync({ mode: 'copy' });
+  fs.writeFileSync(path.join(root, '.agent/agents/demo-agent.md'), 'edited');
+  const { results } = sync({ mode: 'copy', targets: ['dsh'] });
+  const status = (dest) => results.find((r) => r.dest === dest).status;
+  assert.equal(status('.agent/agents/demo-agent.md'), 'kept-modified');
+  assert.equal(status('.agent/skills/demo-skill'), 'removed');
+  assert.equal(status('AGENTS.md'), 'unchanged');
+  assert.equal(fs.readFileSync(path.join(root, '.agent/agents/demo-agent.md'), 'utf8'), 'edited');
+  assert.equal(fs.existsSync(path.join(root, '.agent/skills')), false);
+});
+
+test('unknown selected names warn from config and fail from flags', (t) => {
+  const { sync } = setup(t);
+  const { warnings } = sync({ select: { skills: { exclude: ['gone'] } } });
+  assert.match(warnings[0], /select\.skills: "gone" does not exist/);
+  assert.throws(() => sync({ select: { skills: { include: ['gone'] } }, strictKinds: ['skills'] }), (e) => e.exitCode === 2);
 });
 ```
 
@@ -1874,9 +2313,31 @@ export function classify({ root, op, entry, mode }) {
   return classifyBlock(abs, op, entry);
 }
 
-/** Classify every planned op. Returns items: { op, entry, status, reason? }. */
+/**
+ * Where dest would really live: realpath of its nearest existing ancestor plus the rest.
+ * Lets preflight spot two dests that alias through a symlinked parent directory
+ * (e.g. dsh-pilot-board links .agents/skills → ../.agent/skills).
+ */
+export function realDest(root, dest) {
+  let dir = path.dirname(path.join(root, dest));
+  const rest = [path.basename(dest)];
+  while (!fs.existsSync(dir)) {
+    rest.unshift(path.basename(dir));
+    dir = path.dirname(dir);
+  }
+  return path.join(fs.realpathSync(dir), ...rest);
+}
+
+/**
+ * Classify every planned op. An op whose real location equals an earlier op's is 'shared'
+ * and skipped. Returns items: { op, entry, status, reason? }.
+ */
 export function preflight({ root, plan, state, mode }) {
+  const seen = new Map();
   return plan.ops.map((op) => {
+    const real = realDest(root, op.dest);
+    if (seen.has(real)) return { op, entry: null, status: 'shared', reason: `same location as ${seen.get(real)}` };
+    seen.set(real, op.dest);
     const entry = findEntry(state, op.dest);
     return { op, entry, ...classify({ root, op, entry, mode }) };
   });
@@ -1963,7 +2424,7 @@ export function applyPlan({ root, items, state, mode, dryRun = false }) {
   for (const item of items) {
     const { op, status } = item;
     if (status === 'conflict') throw new FlowkitError(`internal: conflict reached apply for ${op.dest}`);
-    if (status === 'unchanged' || status === 'modified' || dryRun) {
+    if (status === 'unchanged' || status === 'modified' || status === 'shared' || dryRun) {
       results.push({ dest: op.dest, status, reason: item.reason });
       continue;
     }
@@ -1990,28 +2451,44 @@ import path from 'node:path';
 import { FlowkitError } from '../errors.mjs';
 import { loadRepo, formatIssue } from '../repo.mjs';
 import { resolveTargets } from '../adapters/index.mjs';
-import { loadState } from '../state.mjs';
+import { applySelection } from '../select.mjs';
+import { loadState, saveState, dropEntry } from '../state.mjs';
 import { buildPlan } from './plan.mjs';
 import { preflight } from './preflight.mjs';
 import { applyPlan } from './apply.mjs';
-
-/** Validate, resolve targets, and build the merged plan. Throws FlowkitError on any problem. */
-export function preparePlan({ sourceRoot, scope, targets }) {
-  const repo = loadRepo(sourceRoot);
-  if (repo.issues.length > 0) {
-    throw new FlowkitError(['validation failed:', ...repo.issues.map((i) => `  ${formatIssue(i)}`)].join('\n'));
-  }
-  const { adapters, issues } = resolveTargets(targets, scope);
-  if (issues.length > 0) throw new FlowkitError(issues.join('\n'));
-  return { repo, plan: buildPlan({ repo, adapters, scope }) };
-}
+import { removeManaged, pruneEmptyDirs } from './remove.mjs';
 
 /**
- * Install or update assets under root. Aborts before any write if validation fails or any
- * destination is a non-managed conflict. Returns { results, notes }.
+ * Validate, select, resolve targets, and build the merged plan. Throws FlowkitError on any
+ * problem. `strictKinds` lists kinds whose selection came from CLI flags (unknown names fail).
+ * Returns { repo (selected), plan, warnings }.
  */
-export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false }) {
-  const { plan } = preparePlan({ sourceRoot, scope, targets });
+export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKinds = [] }) {
+  const loaded = loadRepo(sourceRoot);
+  if (loaded.issues.length > 0) {
+    throw new FlowkitError(['validation failed:', ...loaded.issues.map((i) => `  ${formatIssue(i)}`)].join('\n'));
+  }
+  const { repo, warnings } = applySelection(loaded, select, { strictKinds });
+  const { adapters, issues } = resolveTargets(targets, scope);
+  if (issues.length > 0) throw new FlowkitError(issues.join('\n'));
+  return { repo, plan: buildPlan({ repo, adapters, scope }), warnings };
+}
+
+/** State entries that the plan no longer wants (deselected items or dropped targets). */
+export function staleEntries(state, plan) {
+  const planned = new Set(plan.ops.map((op) => op.dest));
+  return state.entries.filter((e) => !planned.has(e.dest));
+}
+
+const REMOVE_STATUS = { removed: 'removed', missing: 'already-missing', modified: 'kept-modified' };
+
+/**
+ * Bring root to the desired state: install/update planned items, then remove stale managed
+ * items with unlink's safety rules. Aborts before any write on validation errors or conflicts.
+ * Returns { results: [{ dest, status, reason? }], notes, warnings }.
+ */
+export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false, select = {}, strictKinds = [] }) {
+  const { plan, warnings } = preparePlan({ sourceRoot, scope, targets, select, strictKinds });
   const state = loadState(root);
   const items = preflight({ root, plan, state, mode });
   const conflicts = items.filter((i) => i.status === 'conflict');
@@ -2021,33 +2498,48 @@ export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false
       ...conflicts.map((c) => `  ${path.join(root, c.op.dest)}: ${c.reason}`),
     ].join('\n'));
   }
-  return { results: applyPlan({ root, items, state, mode, dryRun }), notes: plan.notes };
+  const stale = staleEntries(state, plan);
+  const results = applyPlan({ root, items, state, mode, dryRun });
+  for (const entry of stale) {
+    if (dryRun) {
+      results.push({ dest: entry.dest, status: 'remove' });
+      continue;
+    }
+    results.push({ dest: entry.dest, status: REMOVE_STATUS[removeManaged(root, entry)] });
+    dropEntry(state, entry.dest);
+    saveState(root, state);
+  }
+  if (!dryRun && stale.length > 0) {
+    pruneEmptyDirs(root, state);
+    saveState(root, state);
+  }
+  return { results, notes: plan.notes, warnings };
 }
 ```
 
 - [ ] **Step 6: Run test to verify it passes**
 
 Run: `node --test tests/sync.test.mjs`
-Expected: PASS, 11 tests.
+Expected: PASS, 17 tests.
 
 - [ ] **Step 7: Commit**
 
 ```bash
 git add src/engine/preflight.mjs src/engine/apply.mjs src/engine/sync.mjs tests/sync.test.mjs
-git commit -m "feat: conflict-safe idempotent sync engine"
+git commit -m "feat: conflict-safe desired-state sync engine"
 ```
 
 ---
 
-### Task 11: Unlink
+### Task 13: Unlink
 
 **Files:**
 - Create: `src/engine/unlink.mjs`
 - Test: `tests/unlink.test.mjs`
 
 **Interfaces:**
-- Consumes: state, block, and fs utilities.
-- Produces: `removeManaged(root, entry) → 'removed'|'missing'|'modified'`; `runUnlink({ root }) → [{ dest, outcome }]`. Entries are removed newest-first; directories in `state.dirs` are removed deepest-first only when empty; modified items stay on disk and stop being tracked.
+- Consumes: `loadState`, `saveState`, `dropEntry`, `removeManaged`, `pruneEmptyDirs`.
+- Produces: `runUnlink({ root }) → [{ dest, outcome }]`. It removes entries newest-first. Modified items stay on disk and stop being tracked. Afterwards no state remains.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -2125,37 +2617,8 @@ Expected: FAIL with `Cannot find module '.../src/engine/unlink.mjs'`.
 `src/engine/unlink.mjs`:
 
 ```js
-import fs from 'node:fs';
-import path from 'node:path';
-import { hashPath, sha256, lstatOrNull, linkPointsTo, writeFileAtomic } from '../fsutil.mjs';
-import { inspectBlock, removeBlock } from '../rules/block.mjs';
 import { loadState, saveState, dropEntry } from '../state.mjs';
-
-/** Remove one managed entry if it is still exactly what flowkit wrote. Returns 'removed' | 'missing' | 'modified'. */
-export function removeManaged(root, entry) {
-  const abs = path.join(root, entry.dest);
-  const st = lstatOrNull(abs);
-  if (!st) return 'missing';
-  if (entry.kind === 'link') {
-    if (!st.isSymbolicLink() || !linkPointsTo(abs, entry.src)) return 'modified';
-    fs.unlinkSync(abs);
-    return 'removed';
-  }
-  if (entry.kind === 'copy' || entry.kind === 'file') {
-    if (st.isSymbolicLink() || hashPath(abs) !== entry.hash) return 'modified';
-    fs.rmSync(abs, { recursive: true, force: true });
-    return 'removed';
-  }
-  const text = fs.readFileSync(abs, 'utf8');
-  const found = inspectBlock(text);
-  if (found.status === 'none') return 'missing';
-  if (found.status === 'conflict') return 'modified';
-  if (sha256(text.slice(found.block.start, found.block.end)) !== entry.hash) return 'modified';
-  const next = removeBlock(text, entry.sep);
-  if (next === '' && entry.createdFile) fs.unlinkSync(abs);
-  else writeFileAtomic(abs, next);
-  return 'removed';
-}
+import { removeManaged, pruneEmptyDirs } from './remove.mjs';
 
 /**
  * Remove everything recorded in state under root, newest first, then the directories
@@ -2170,11 +2633,7 @@ export function runUnlink({ root }) {
     dropEntry(state, entry.dest);
     saveState(root, state);
   }
-  for (const rel of [...state.dirs].reverse()) {
-    const abs = path.join(root, rel);
-    const st = lstatOrNull(abs);
-    if (st?.isDirectory() && fs.readdirSync(abs).length === 0) fs.rmdirSync(abs);
-  }
+  pruneEmptyDirs(root, state);
   state.dirs = [];
   saveState(root, state);
   return results;
@@ -2195,15 +2654,18 @@ git commit -m "feat: byte-for-byte unlink of flowkit-managed items"
 
 ---
 
-### Task 12: Doctor
+### Task 14: Doctor
 
 **Files:**
 - Create: `src/engine/doctor.mjs`
 - Test: `tests/doctor.test.mjs`
 
 **Interfaces:**
-- Consumes: `preparePlan`, `preflight`, `loadRepo`, `loadState`, block and fs utilities.
-- Produces: `runDoctor({ sourceRoot, root, scope, targets: 'all'|string[]|null, mode }) → { ok, checks: [{ level: 'error'|'warn', code, path?, message }] }`. Codes: `invalid-asset`, `missing`, `modified`, `broken-link`, `not-installed`, `outdated` (warn), `conflict`, `targets`. Plan 3 adds the superpowers peer-skill check and `--no-deps`.
+- Consumes: `preparePlan`, `staleEntries`, `preflight`, `loadRepo`, `loadState`, block and fs utilities.
+- Produces: `runDoctor({ sourceRoot, root, scope, targets: 'all'|string[]|null, mode, select, strictKinds }) → { ok, checks: [{ level: 'error'|'warn', code, path?, message }] }`.
+  - Error codes: `invalid-asset`, `missing`, `modified`, `broken-link`, `not-installed`, `conflict`, `plan`.
+  - Warning codes: `outdated`, `not-selected`, `selection`.
+  - Plan 3 adds the superpowers peer-skill check, dependency warnings, and `--no-deps`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -2243,10 +2705,10 @@ test('reports items that are not installed', (t) => {
 test('reports broken links, modified blocks, and outdated items', (t) => {
   const { sourceRoot, root, opts } = setup(t);
   runSync(opts);
-  fs.rmSync(path.join(sourceRoot, 'agents/demo-agent.md'));
+  fs.rmSync(path.join(sourceRoot, 'skills/other-skill'), { recursive: true });
   writeTree(sourceRoot, { 'rules/10-extra.md': '# Extra\n\nNew text.\n' });
   const r1 = runDoctor({ ...opts, targets: null });
-  assert.deepEqual(codes(r1), ['error broken-link .agent/agents/demo-agent.md']);
+  assert.deepEqual(codes(r1), ['error broken-link .agents/skills/other-skill', 'error broken-link .agent/skills/other-skill']);
   const r2 = runDoctor(opts);
   assert.ok(codes(r2).includes('warn outdated AGENTS.md'));
   const agents = path.join(root, 'AGENTS.md');
@@ -2261,7 +2723,15 @@ test('reports invalid assets and bad targets', (t) => {
   assert.deepEqual(codes(r), ['error invalid-asset']);
   const good = makeRepo(t);
   const r2 = runDoctor({ sourceRoot: good, root, scope: 'global', targets: ['pilot-board'] });
-  assert.deepEqual(codes(r2), ['error targets']);
+  assert.deepEqual(codes(r2), ['error plan']);
+});
+
+test('warns about installed items that are no longer selected', (t) => {
+  const { opts } = setup(t);
+  runSync(opts);
+  const r = runDoctor({ ...opts, select: { agents: false } });
+  assert.equal(r.ok, true);
+  assert.deepEqual(codes(r), ['warn not-selected .agent/agents/demo-agent.md']);
 });
 ```
 
@@ -2282,7 +2752,7 @@ import { currentBlock } from '../rules/block.mjs';
 import { loadRepo, formatIssue } from '../repo.mjs';
 import { loadState } from '../state.mjs';
 import { FlowkitError } from '../errors.mjs';
-import { preparePlan } from './sync.mjs';
+import { preparePlan, staleEntries } from './sync.mjs';
 import { preflight } from './preflight.mjs';
 
 /** Integrity of one state entry. Returns null when healthy, else { code, message }. */
@@ -2309,10 +2779,11 @@ const PREFLIGHT_CHECKS = {
 };
 
 /**
- * Verify assets and the installation under root. When targets is null only recorded
- * state is checked. Returns { ok, checks: [{ level: 'error'|'warn', code, path?, message }] }.
+ * Verify assets and the installation under root against the desired state (targets +
+ * select). When targets is null only recorded state is checked.
+ * Returns { ok, checks: [{ level: 'error'|'warn', code, path?, message }] }.
  */
-export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink' }) {
+export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', select = {}, strictKinds = [] }) {
   const checks = [];
   const repo = loadRepo(sourceRoot);
   for (const issue of repo.issues) checks.push({ level: 'error', code: 'invalid-asset', message: formatIssue(issue) });
@@ -2327,7 +2798,8 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink' }
   }
   if (targets !== null && repo.issues.length === 0) {
     try {
-      const { plan } = preparePlan({ sourceRoot, scope, targets });
+      const { plan, warnings } = preparePlan({ sourceRoot, scope, targets, select, strictKinds });
+      for (const message of warnings) checks.push({ level: 'warn', code: 'selection', message });
       for (const item of preflight({ root, plan, state, mode })) {
         if (reported.has(item.op.dest)) continue;
         if (item.status === 'conflict') {
@@ -2338,9 +2810,13 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink' }
           checks.push({ path: item.op.dest, ...PREFLIGHT_CHECKS[item.status] });
         }
       }
+      for (const entry of staleEntries(state, plan)) {
+        if (reported.has(entry.dest)) continue;
+        checks.push({ level: 'warn', code: 'not-selected', path: entry.dest, message: 'installed but no longer selected; run flowkit sync to remove' });
+      }
     } catch (error) {
       if (!(error instanceof FlowkitError)) throw error;
-      checks.push({ level: 'error', code: 'targets', message: error.message });
+      checks.push({ level: 'error', code: 'plan', message: error.message });
     }
   }
   return { ok: checks.every((c) => c.level !== 'error'), checks };
@@ -2350,7 +2826,7 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink' }
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `node --test tests/doctor.test.mjs`
-Expected: PASS, 4 tests.
+Expected: PASS, 5 tests.
 
 - [ ] **Step 5: Commit**
 
@@ -2361,7 +2837,7 @@ git commit -m "feat: doctor reports installation health"
 
 ---
 
-### Task 13: Build and build --check
+### Task 15: Build and build --check
 
 **Files:**
 - Create: `src/build.mjs`
@@ -2369,7 +2845,7 @@ git commit -m "feat: doctor reports installation health"
 
 **Interfaces:**
 - Consumes: `loadRepo` result, `listFiles`, `writeFileAtomic`.
-- Produces: `buildArtifacts(repo) → Map<relPath, content>` (`inventory.json`, `rules/AGENTS.block.md`); `writeDist(root, artifacts)`; `checkDist(root, artifacts) → string[]`. `dist/` is committed so CI's `flowkit build --check` can detect stale output.
+- Produces: `buildArtifacts(repo) → Map<relPath, content>` (`inventory.json`, `rules/AGENTS.block.md`); `writeDist(root, artifacts)`; `checkDist(root, artifacts) → string[]`. `build` always uses the full (unselected) repo. `dist/` is committed so CI's `flowkit build --check` can detect stale output.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -2477,7 +2953,7 @@ git commit -m "feat: build dist artifacts with --check"
 
 ---
 
-### Task 14: CLI and executable
+### Task 16: CLI and executable
 
 **Files:**
 - Create: `src/cli.mjs`
@@ -2486,8 +2962,14 @@ git commit -m "feat: build dist artifacts with --check"
 
 **Interfaces:**
 - Consumes: everything above.
-- Produces: `PACKAGE_ROOT`; `main(argv, io?) → Promise<exitCode>` where `io = { stdout(text), stderr(text), cwd, home }`, all optional.
-- Commands and options: `sync [--scope] [--targets] [--copy] [--dry-run] [--project] [--source]`, `build [--check] [--source]`, `doctor [--scope] [--targets] [--json] [--project] [--source]`, `unlink [--scope] [--project]`, plus `-h/--help`, `-v/--version`. Flags override `.flowkit/config.json`; `--scope global` uses `~/.flowkit/config.json`. Plan 3 adds `init`, `--with-deps`, and `--no-deps`.
+- Produces: `PACKAGE_ROOT`; `main(argv, io?) → Promise<exitCode>`, where `io = { stdout(text), stderr(text), cwd, home }` and every field is optional.
+- Commands and options:
+  - `sync [--scope] [--targets] [--skills] [--agents] [--rules] [--copy] [--dry-run] [--project] [--source]`
+  - `build [--check] [--source]`
+  - `doctor [--scope] [--targets] [--skills] [--agents] [--rules] [--json] [--project] [--source]`
+  - `unlink [--scope] [--project]`
+  - plus `-h/--help` and `-v/--version`.
+- Flags override `.flowkit/config.json` for that run only and are never written. `--scope global` uses `~/.flowkit/config.json`. Selection flags take `all | none | a,b | -a,-b`; an unknown name in a flag is exit 2. Plan 3 adds `init`, `--with-deps`, and `--no-deps`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -2590,6 +3072,31 @@ test('bin: global sync honors HOME', (t) => {
   assert.equal(u.status, 0, u.stderr);
   assert.deepEqual(snapshot(home), {});
 });
+
+test('selection flags override config for one run and validate names', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  writeTree(project, { '.flowkit/config.json': '{"targets":["dsh"],"select":{"skills":{"include":["demo-skill"]}}}' });
+  const first = await run(['sync', '--source', source], { cwd: project });
+  assert.equal(first.code, 0, first.stderr);
+  assert.equal(fs.existsSync(path.join(project, '.agents/skills/other-skill')), false);
+  const flagged = await run(['sync', '--skills', 'all', '--rules', 'none', '--source', source], { cwd: project });
+  assert.equal(flagged.code, 0, flagged.stderr);
+  assert.match(flagged.stdout, /created \.agents\/skills\/other-skill/);
+  assert.match(flagged.stdout, /removed AGENTS\.md/);
+  const back = await run(['sync', '--source', source], { cwd: project });
+  assert.match(back.stdout, /removed \.agents\/skills\/other-skill/);
+  const typo = await run(['sync', '--skills', 'demo-skil', '--source', source], { cwd: project });
+  assert.equal(typo.code, 2);
+  assert.match(typo.stderr, /"demo-skil" does not exist/);
+  const mixed = await run(['sync', '--agents', 'a,-b', '--source', source], { cwd: project });
+  assert.equal(mixed.code, 2);
+  const bad = tmpDir(t);
+  writeTree(bad, { '.flowkit/config.json': '{"select":{"skills":"some"}}' });
+  const invalid = await run(['sync', '--targets', 'dsh', '--source', source], { cwd: bad });
+  assert.equal(invalid.code, 1);
+  assert.match(invalid.stderr, /select\.skills: must be true, false/);
+});
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -2612,6 +3119,7 @@ import { adapterNames, parseTargetList } from './adapters/index.mjs';
 import { loadRepo, formatIssue } from './repo.mjs';
 import { buildArtifacts, writeDist, checkDist } from './build.mjs';
 import { loadConfig } from './state.mjs';
+import { KINDS, parseSelectFlag } from './select.mjs';
 import { runSync } from './engine/sync.mjs';
 import { runUnlink } from './engine/unlink.mjs';
 import { runDoctor } from './engine/doctor.mjs';
@@ -2629,6 +3137,9 @@ Commands:
 Options:
   --scope project|global   Install scope (default: project)
   --targets all|<list>     Comma-separated targets: ${adapterNames().join(', ')}
+  --skills <sel>           Which skills: all | none | a,b | -a,-b (exclude)
+  --agents <sel>           Which agents: same forms as --skills
+  --rules <sel>            Which rule files: same forms as --skills
   --copy                   Copy files instead of creating symlinks
   --dry-run                Show what sync would change; write nothing
   --check                  build: fail if dist/ is missing or stale
@@ -2641,6 +3152,9 @@ Options:
 const OPTIONS = {
   scope: { type: 'string' },
   targets: { type: 'string' },
+  skills: { type: 'string' },
+  agents: { type: 'string' },
+  rules: { type: 'string' },
   copy: { type: 'boolean' },
   'dry-run': { type: 'boolean' },
   check: { type: 'boolean' },
@@ -2652,9 +3166,9 @@ const OPTIONS = {
 };
 
 const ALLOWED = {
-  sync: ['scope', 'targets', 'copy', 'dry-run', 'project', 'source'],
+  sync: ['scope', 'targets', 'skills', 'agents', 'rules', 'copy', 'dry-run', 'project', 'source'],
   build: ['check', 'source'],
-  doctor: ['scope', 'targets', 'json', 'project', 'source'],
+  doctor: ['scope', 'targets', 'skills', 'agents', 'rules', 'json', 'project', 'source'],
   unlink: ['scope', 'project'],
 };
 
@@ -2680,11 +3194,24 @@ function resolveContext(values, { cwd, home }) {
   const sourceRoot = path.resolve(cwd, values.source ?? PACKAGE_ROOT);
   const rawTargets = values.targets ?? config.targets;
   const targets = rawTargets === undefined ? null : Array.isArray(rawTargets) ? rawTargets : parseTargetList(rawTargets);
-  return { scope, root, config, sourceRoot, targets };
+  const select = { ...config.select };
+  const strictKinds = [];
+  for (const kind of Object.keys(KINDS)) {
+    if (values[kind] === undefined) continue;
+    select[kind] = parseSelectFlag(kind, values[kind]);
+    strictKinds.push(kind);
+  }
+  return { scope, root, config, sourceRoot, targets, select, strictKinds };
 }
 
-const SYNC_VERBS = { create: 'created', update: 'updated', unchanged: 'unchanged', modified: 'skipped (modified)' };
-const DRY_VERBS = { create: 'would create', update: 'would update', unchanged: 'unchanged', modified: 'would skip (modified)' };
+const SYNC_VERBS = {
+  create: 'created', update: 'updated', unchanged: 'unchanged', modified: 'skipped (modified)', shared: 'shared',
+  removed: 'removed', 'already-missing': 'already missing', 'kept-modified': 'kept (modified by user)',
+};
+const DRY_VERBS = {
+  create: 'would create', update: 'would update', unchanged: 'unchanged', modified: 'would skip (modified)', shared: 'shared',
+  remove: 'would remove',
+};
 
 function cmdSync(values, ctx, log) {
   if (ctx.targets === null) {
@@ -2692,11 +3219,15 @@ function cmdSync(values, ctx, log) {
   }
   const mode = values.copy ? 'copy' : ctx.config.mode ?? 'symlink';
   const dryRun = values['dry-run'] ?? false;
-  const { results, notes } = runSync({ sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets, mode, dryRun });
+  const { results, notes, warnings } = runSync({
+    sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets,
+    mode, dryRun, select: ctx.select, strictKinds: ctx.strictKinds,
+  });
   const verbs = dryRun ? DRY_VERBS : SYNC_VERBS;
   for (const r of results) log(`${verbs[r.status]} ${r.dest}${r.reason ? ` — ${r.reason}` : ''}`);
+  for (const warning of warnings) log(`warning: ${warning}`);
   for (const note of notes) log(`note: ${note}`);
-  const modified = results.filter((r) => r.status === 'modified').length;
+  const modified = results.filter((r) => r.status === 'modified' || r.status === 'kept-modified').length;
   log(`${dryRun ? 'dry run: ' : ''}${results.length} item(s) in ${ctx.root} (${mode})${modified ? `; ${modified} modified item(s) left untouched` : ''}`);
   return 0;
 }
@@ -2721,7 +3252,10 @@ function cmdBuild(values, ctx, log, logErr) {
 
 function cmdDoctor(values, ctx, log) {
   const mode = ctx.config.mode ?? 'symlink';
-  const report = runDoctor({ sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets, mode });
+  const report = runDoctor({
+    sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets,
+    mode, select: ctx.select, strictKinds: ctx.strictKinds,
+  });
   if (values.json) {
     log(JSON.stringify(report, null, 2));
   } else {
@@ -2807,12 +3341,12 @@ Run: `chmod +x bin/flowkit.mjs`
 - [ ] **Step 5: Run test to verify it passes**
 
 Run: `node --test tests/cli.test.mjs`
-Expected: PASS, 6 tests.
+Expected: PASS, 7 tests.
 
 - [ ] **Step 6: Run the full suite**
 
 Run: `npm test`
-Expected: PASS, 74 tests, 0 failures.
+Expected: PASS, 93 tests, 0 failures.
 
 - [ ] **Step 7: Manual smoke check**
 
@@ -2823,20 +3357,20 @@ node bin/flowkit.mjs --version
 node bin/flowkit.mjs --help
 ```
 
-Expected: `0.1.0`, then the usage text listing `sync`, `build`, `doctor`, and `unlink`.
+Expected: `0.1.0`, then the usage text listing `sync`, `build`, `doctor`, `unlink`, and the `--skills/--agents/--rules` options.
 
 - [ ] **Step 8: Commit**
 
 ```bash
 git add src/cli.mjs bin/flowkit.mjs tests/cli.test.mjs
-git commit -m "feat: flowkit CLI with sync, build, doctor, and unlink"
+git commit -m "feat: flowkit CLI with sync, build, doctor, unlink, and selection flags"
 ```
 
 ---
 
 ## Final verification
 
-- [ ] `npm test` passes on Node 20 and on the newest local Node (74 tests, 0 failures). Use `npx -y node@20 --test` to check the version floor.
+- [ ] `npm test` passes on Node 20 and on the newest local Node (93 tests, 0 failures). Use `npx -y node@20 --test` to check the version floor.
 - [ ] `npm pack --dry-run` lists only `bin/`, `src/`, `README.md` (if present), `LICENSE`, and `package.json`. The asset directories and `dist/` are absent until Plan 2.
 - [ ] `grep -rn "from '[^.n]" src bin` prints nothing. Every import is relative (`./`, `../`) or a `node:` builtin, so the package has no runtime dependencies.
 
@@ -2847,11 +3381,15 @@ git commit -m "feat: flowkit CLI with sync, build, doctor, and unlink"
 | §4.1 skill frontmatter, name==folder, ≤ 500 lines, references exist, no tokens | 2, 3 |
 | §4.2 strict agent shape, ≤ 16 KB | 4 |
 | §4.3 rule concatenation, markers, ≤ 8 KB, outside bytes preserved | 5, 6 |
-| §6.1 `sync` (scope/targets/copy/dry-run), `build --check`, `doctor --json`, `unlink` | 10–14 |
-| §6.2 `dsh` and `pilot-board` mappings; unsupported scope reported | 9 |
-| §6.3 one managed block per file; duplicates/nested/unclosed → conflict; created file removed when empty | 6, 10, 11 |
-| §6.4 config/state, atomic writes, preflight abort, symlink containment, copy-mode hashes, no overwrite of modified items, idempotent unlink, fence-aware markers | 8, 9, 10, 11 |
-| §7.2 exit codes, no partial writes on conflict, EPERM → `--copy` guidance | 10, 14 |
-| §7.3 unit + fixture integration tests, idempotency, byte-for-byte unlink, dry-run, temporary HOME | all |
+| §6.1 `sync` (scope/targets/selection/copy/dry-run), `build --check`, `doctor --json`, `unlink` | 12–16 |
+| §6.2 `dsh` and `pilot-board` mappings; unsupported scope reported | 10 |
+| §6.3 one managed block per file; duplicates/nested/unclosed → conflict; created file removed when empty | 6, 11, 12 |
+| §6.4 config/state, atomic writes, preflight abort, symlink containment, copy-mode hashes, no overwrite of modified items, idempotent unlink, fence-aware markers | 9–13 |
+| §6.6 `select` config, filtering before adapters, rules block from selected files, desired-state removal, `--skills/--agents/--rules` flags, unknown-name warning vs flag error | 8, 9, 12, 14, 16 |
+| §7.2 exit codes, no partial writes on conflict, EPERM → `--copy` guidance | 12, 16 |
+| §7.3 unit + fixture integration tests, idempotency, byte-for-byte unlink, dry-run, temporary HOME, selective install | all |
 
-Deferred by design: `init`, `--with-deps`, superpowers checks, duplicate detection, `agents.meta.json`, and the `claude`/`codex`/`cursor`/`gemini`/`opencode` adapters go to Plan 3. The `flowkit.manifest.json` pin validation and the exact v1 skill/agent set go to Plan 2. Manifests, the DSH bundle, CI, and docs go to Plan 4.
+Deferred by design:
+- **Plan 2:** `flowkit.manifest.json` (pin, required skills, asset inventory, `uses`) and its validation.
+- **Plan 3:** `init` wizard, `--with-deps`, superpowers checks, duplicate detection, dependency warnings, `agents.meta.json`, and the `claude`/`codex`/`cursor`/`gemini`/`opencode` adapters.
+- **Plan 4:** manifests, DSH bundle, CI, and docs.
