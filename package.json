@@ -7,6 +7,15 @@
   "bin": {
     "flowkit": "bin/flowkit.mjs"
   },
+  "exports": {
+    ".": "./extensions/dsh/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
   "engines": {
     "node": ">=20"
   },
@@ -17,9 +26,19 @@
     "agents/",
     "rules/",
     "dist/",
+    "extensions/",
+    "cordis.patch.yml",
     "README.md",
     "LICENSE"
   ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-skill-filesystem": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-skill-filesystem": {
+      "optional": true
+    }
+  },
   "scripts": {
     "test": "node --test"
   }
