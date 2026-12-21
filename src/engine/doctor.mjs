@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { hashPath, sha256, lstatOrNull, linkPointsTo } from '../fsutil.mjs';
 import { currentBlock } from '../rules/block.mjs';
+import { hasImport } from '../rules/imports.mjs';
 import { loadRepo, formatIssue } from '../repo.mjs';
 import { loadState } from '../state.mjs';
 import { FlowkitError } from '../errors.mjs';
@@ -20,6 +21,11 @@ function checkEntry(root, entry) {
   }
   if (entry.kind === 'copy' || entry.kind === 'file') {
     return st.isSymbolicLink() || hashPath(abs) !== entry.hash ? { code: 'modified', message: 'managed copy was edited' } : null;
+  }
+  if (entry.kind === 'line') {
+    return hasImport(fs.readFileSync(abs, 'utf8'))
+      ? null
+      : { code: 'modified', message: 'managed import line was edited' };
   }
   const block = currentBlock(fs.readFileSync(abs, 'utf8'));
   if (block === null) return { code: 'missing', message: 'flowkit block is missing or its markers are broken' };
@@ -51,7 +57,7 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', 
   }
   if (targets !== null && repo.issues.length === 0) {
     try {
-      const { plan, warnings, dependencyWarnings } = preparePlan({ sourceRoot, scope, targets, select, strictKinds });
+      const { plan, warnings, dependencyWarnings } = preparePlan({ sourceRoot, root, scope, targets, select, strictKinds });
       for (const message of warnings) checks.push({ level: 'warn', code: 'selection', message });
       for (const message of dependencyWarnings) checks.push({ level: 'warn', code: 'dependency', message });
       for (const item of preflight({ root, plan, state, mode })) {

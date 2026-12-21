@@ -3,6 +3,7 @@ import path from 'node:path';
 import { FlowkitError } from '../errors.mjs';
 import { copyDir, hashPath, sha256, lstatOrNull, writeFileAtomic, writeTarget } from '../fsutil.mjs';
 import { upsertBlock } from '../rules/block.mjs';
+import { addImportLine } from '../rules/imports.mjs';
 import { putEntry, saveState } from '../state.mjs';
 
 /** Create missing parent directories of dest, recording each one in state.dirs. */
@@ -63,6 +64,13 @@ function writeBlock(abs, op, prev) {
   };
 }
 
+function writeLine(abs, op) {
+  const before = lstatOrNull(abs) ? fs.readFileSync(abs, 'utf8') : null;
+  const { text, sep } = addImportLine(before);
+  writeFileAtomic(writeTarget(abs), text);
+  return { kind: 'line', dest: op.dest, sep, createdFile: before === null };
+}
+
 /**
  * Execute preflighted items. Skips unchanged/modified items; state is saved after every
  * write so an interrupted run can be resumed by sync or cleaned by unlink.
@@ -82,6 +90,7 @@ export function applyPlan({ root, items, state, mode, dryRun = false }) {
     let entry;
     if (op.kind === 'install') entry = mode === 'copy' ? installCopy(abs, op) : installLink(abs, op);
     else if (op.kind === 'file') entry = writeFile(abs, op);
+    else if (op.kind === 'line') entry = writeLine(abs, op);
     else entry = writeBlock(abs, op, item.entry);
     putEntry(state, entry);
     saveState(root, state);

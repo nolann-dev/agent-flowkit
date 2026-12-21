@@ -15,7 +15,7 @@ import { removeManaged, pruneEmptyDirs } from './remove.mjs';
  * problem. `strictKinds` lists kinds whose selection came from CLI flags (unknown names fail).
  * Returns { repo (selected), plan, warnings (selection), dependencyWarnings }.
  */
-export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKinds = [] }) {
+export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKinds = [], root }) {
   const loaded = loadRepo(sourceRoot);
   if (loaded.issues.length > 0) {
     throw new FlowkitError(['validation failed:', ...loaded.issues.map((i) => `  ${formatIssue(i)}`)].join('\n'));
@@ -24,7 +24,7 @@ export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKin
   const { adapters, issues } = resolveTargets(targets, scope);
   if (issues.length > 0) throw new FlowkitError(issues.join('\n'));
   return {
-    repo, plan: buildPlan({ repo, adapters, scope }), warnings,
+    repo, plan: buildPlan({ repo, adapters, scope, root }), warnings,
     dependencyWarnings: dependencyWarnings(loaded.manifest, repo),
   };
 }
@@ -43,7 +43,7 @@ const REMOVE_STATUS = { removed: 'removed', missing: 'already-missing', modified
  * Returns { results: [{ dest, status, reason? }], notes, warnings }.
  */
 export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false, select = {}, strictKinds = [] }) {
-  const { plan, warnings, dependencyWarnings: dependencies } = preparePlan({ sourceRoot, scope, targets, select, strictKinds });
+  const { plan, warnings, dependencyWarnings: dependencies } = preparePlan({ sourceRoot, scope, targets, select, strictKinds, root });
   const state = loadState(root);
   const items = preflight({ root, plan, state, mode });
   const conflicts = items.filter((i) => i.status === 'conflict');

@@ -18,11 +18,11 @@ function sameOp(a, b) {
  * adapters (e.g. the shared AGENTS.md block) merge their `owners`; differing ops for the
  * same dest are an error. Returns { ops, notes }.
  */
-export function buildPlan({ repo, adapters, scope }) {
+export function buildPlan({ repo, adapters, scope, root }) {
   const byDest = new Map();
   const notes = [];
   for (const adapter of adapters) {
-    const result = adapter.plan({ repo, scope });
+    const result = adapter.plan({ repo, scope, root });
     notes.push(...result.notes);
     for (const op of result.ops) {
       if (op.kind === 'install') assertInside(repo.root, op.src);

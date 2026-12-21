@@ -30,7 +30,8 @@ function readJsonObject(file) {
 /**
  * State lists everything flowkit created under `root`:
  *  entries: { kind: 'link', dest, src } | { kind: 'copy', dest, src, hash } | { kind: 'file', dest, hash }
- *         | { kind: 'block', dest, hash, sep, createdFile }   (dest is POSIX, relative to root)
+ *         | { kind: 'block', dest, hash, sep, createdFile } | { kind: 'line', dest, sep, createdFile }
+ *         (dest is POSIX, relative to root)
  *  dirs: directories flowkit created, in creation order (POSIX, relative to root)
  */
 export function loadState(root) {

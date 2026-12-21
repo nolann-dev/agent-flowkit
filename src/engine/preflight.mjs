@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { hashPath, sha256, lstatOrNull, linkPointsTo, writeTarget } from '../fsutil.mjs';
 import { inspectBlock } from '../rules/block.mjs';
+import { hasImport } from '../rules/imports.mjs';
 import { findEntry } from '../state.mjs';
 
 /**
@@ -57,10 +58,18 @@ function classifyBlock(abs, op, entry) {
   return current === op.content ? { status: 'unchanged' } : { status: 'update' };
 }
 
+function classifyLine(abs) {
+  const st = lstatOrNull(writeTarget(abs));
+  if (!st) return { status: 'create' };
+  if (!st.isFile()) return { status: 'conflict', reason: 'is not a regular file' };
+  return hasImport(fs.readFileSync(abs, 'utf8')) ? { status: 'unchanged' } : { status: 'create' };
+}
+
 export function classify({ root, op, entry, mode }) {
   const abs = path.join(root, op.dest);
   if (op.kind === 'install') return classifyInstall(abs, op, entry, mode);
   if (op.kind === 'file') return classifyFile(abs, op, entry);
+  if (op.kind === 'line') return classifyLine(abs, op, entry);
   return classifyBlock(abs, op, entry);
 }
 

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { hashPath, sha256, lstatOrNull, linkPointsTo, writeFileAtomic, writeTarget } from '../fsutil.mjs';
 import { inspectBlock, removeBlock } from '../rules/block.mjs';
+import { removeImportLine } from '../rules/imports.mjs';
 
 /**
  * Remove one managed entry only if it is still exactly what flowkit wrote.
@@ -20,6 +21,14 @@ export function removeManaged(root, entry) {
   if (entry.kind === 'copy' || entry.kind === 'file') {
     if (st.isSymbolicLink() || hashPath(abs) !== entry.hash) return 'modified';
     fs.rmSync(abs, { recursive: true, force: true });
+    return 'removed';
+  }
+  if (entry.kind === 'line') {
+    const text = fs.readFileSync(abs, 'utf8');
+    const next = removeImportLine(text, entry.sep);
+    if (next === text) return 'modified';
+    if (next === '' && entry.createdFile && !st.isSymbolicLink()) fs.unlinkSync(abs);
+    else writeFileAtomic(writeTarget(abs), next);
     return 'removed';
   }
   const text = fs.readFileSync(abs, 'utf8');
