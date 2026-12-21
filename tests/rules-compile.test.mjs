@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadRules } from '../src/validate/rules.mjs';
+import { compileRules } from '../src/rules/compile.mjs';
+import { makeRepo } from './helpers.mjs';
+
+const messages = (r) => r.issues.map((i) => `${i.file}: ${i.field}: ${i.message}`);
+
+test('compileRules wraps trimmed rules in markers, in order', () => {
+  const block = compileRules([{ content: '# A\n\nx\n' }, { content: '\n# B\n' }]);
+  assert.equal(block, '<!-- flowkit:start -->\n# A\n\nx\n\n# B\n<!-- flowkit:end -->');
+});
+
+test('loadRules compiles rules in filename order', (t) => {
+  const r = loadRules(makeRepo(t, { 'rules/05-mid.md': '# Mid\n' }));
+  assert.deepEqual(r.issues, []);
+  assert.deepEqual(r.rules.map((x) => x.name), ['00-core.md', '05-mid.md', '10-extra.md']);
+  assert.ok(r.block.indexOf('# Core') < r.block.indexOf('# Mid'));
+  assert.ok(r.block.indexOf('# Mid') < r.block.indexOf('# Extra'));
+});
+
+test('rejects empty rules, template tokens, and marker text', (t) => {
+  const r = loadRules(makeRepo(t, {
+    'rules/20-empty.md': '  \n',
+    'rules/30-token.md': 'Hi {{user}}\n',
+    'rules/40-marker.md': 'see <!-- flowkit:end -->\n',
+  }));
+  const m = messages(r);
+  assert.ok(m.includes('rules/20-empty.md: content: must not be empty'));
+  assert.ok(m.includes('rules/30-token.md: content: contains an unresolved template token'));
+  assert.ok(m.includes('rules/40-marker.md: content: must not contain flowkit block markers'));
+  assert.equal(r.block, null);
+});
+
+test('rejects a compiled block over 8 KB', (t) => {
+  const r = loadRules(makeRepo(t, { 'rules/99-big.md': 'x'.repeat(8 * 1024) }));
+  assert.equal(r.issues.length, 1);
+  assert.match(messages(r)[0], /^rules: compiled: block is \d+ bytes; limit is 8192$/);
+});
+
+test('reports missing or empty rules directory', (t) => {
+  const r = loadRules(makeRepo(t, { 'rules/00-core.md': null, 'rules/10-extra.md': null, 'rules/readme.txt': 'x' }));
+  assert.deepEqual(messages(r), ['rules: directory: must contain at least one .md file']);
+});
