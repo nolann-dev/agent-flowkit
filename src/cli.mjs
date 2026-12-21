@@ -165,6 +165,28 @@ function cmdUnlink(values, ctx, log) {
 
 const COMMANDS = { sync: cmdSync, build: cmdBuild, doctor: cmdDoctor, unlink: cmdUnlink };
 
+const SELECTION_FLAGS = new Set(Object.keys(KINDS).map((kind) => `--${kind}`));
+
+/**
+ * parseArgs treats `--skills -foo` as an ambiguous option argument. Selection
+ * flags document `-name` exclusions, so join those pairs into `--skills=-foo`
+ * before parsing.
+ */
+function joinSelectionValues(argv) {
+  const out = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    const next = argv[i + 1];
+    if (SELECTION_FLAGS.has(arg) && typeof next === 'string' && next.length > 1 && next[0] === '-' && next[1] !== '-') {
+      out.push(`${arg}=${next}`);
+      i++;
+    } else {
+      out.push(arg);
+    }
+  }
+  return out;
+}
+
 /** Run the CLI. io: { stdout(text), stderr(text), cwd, home }. Resolves to the exit code. */
 export async function main(argv, io = {}) {
   const stdout = io.stdout ?? ((s) => process.stdout.write(s));
@@ -174,7 +196,7 @@ export async function main(argv, io = {}) {
   const logErr = (line) => stderr(`${line}\n`);
   let parsed;
   try {
-    parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });
+    parsed = parseArgs({ args: joinSelectionValues(argv), options: OPTIONS, allowPositionals: true, strict: true });
   } catch (error) {
     logErr(`flowkit: ${error.message}\n\n${USAGE}`);
     return 2;

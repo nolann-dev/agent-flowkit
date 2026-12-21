@@ -119,3 +119,20 @@ test('selection flags override config for one run and validate names', async (t)
   assert.equal(invalid.code, 1);
   assert.match(invalid.stderr, /select\.skills: must be true, false/);
 });
+
+test('selection flags accept -name exclusions as a separate argument', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const sync = await run(['sync', '--targets', 'dsh', '--skills', '-other-skill', '--source', source], { cwd: project });
+  assert.equal(sync.code, 0, sync.stderr);
+  assert.ok(fs.existsSync(path.join(project, '.agents/skills/demo-skill')));
+  assert.equal(fs.existsSync(path.join(project, '.agents/skills/other-skill')), false);
+});
+
+test('exclusions passed as a separate argument still validate unknown names', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const r = await run(['sync', '--targets', 'dsh', '--agents', '-demo-agent,-x', '--source', source], { cwd: project });
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /does not exist/);
+});
