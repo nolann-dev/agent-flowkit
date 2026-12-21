@@ -200,3 +200,36 @@ test('unknown selected names warn from config and fail from flags', (t) => {
   assert.match(warnings[0], /select\.skills: "gone" does not exist/);
   assert.throws(() => sync({ select: { skills: { include: ['gone'] } }, strictKinds: ['skills'] }), (e) => e.exitCode === 2);
 });
+
+test('a failed copy install leaves no temp directory and can be retried', (t) => {
+  const { root, sync } = setup(t);
+  const original = fs.copyFileSync;
+  let calls = 0;
+  fs.copyFileSync = (...args) => {
+    calls++;
+    if (calls === 2) {
+      const error = new Error('no space left on device');
+      error.code = 'ENOSPC';
+      throw error;
+    }
+    return original.apply(fs, args);
+  };
+  t.after(() => { fs.copyFileSync = original; });
+  try {
+    assert.throws(() => sync({ mode: 'copy' }), /ENOSPC|no space left/);
+  } finally {
+    fs.copyFileSync = original;
+  }
+  const { results } = sync({ mode: 'copy' });
+  assert.ok(results.some((r) => r.status === 'create'));
+  const leftovers = [];
+  const walk = (rel) => {
+    for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+      const r = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.name.includes('.flowkit-tmp-')) leftovers.push(r);
+      if (entry.isDirectory()) walk(r);
+    }
+  };
+  walk('');
+  assert.deepEqual(leftovers, []);
+});

@@ -39,9 +39,17 @@ function installLink(abs, op) {
 }
 
 function installCopy(abs, op) {
-  clear(abs);
-  if (op.isDir) copyDir(op.src, abs);
-  else fs.copyFileSync(op.src, abs);
+  const tmp = `${abs}.flowkit-tmp-${process.pid}`;
+  clear(tmp);
+  try {
+    if (op.isDir) copyDir(op.src, tmp);
+    else fs.copyFileSync(op.src, tmp);
+    clear(abs);
+    fs.renameSync(tmp, abs);
+  } catch (error) {
+    clear(tmp);
+    throw error;
+  }
   return { kind: 'copy', dest: op.dest, src: op.src, hash: hashPath(abs) };
 }
 
