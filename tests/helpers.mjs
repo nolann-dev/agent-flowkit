@@ -1,0 +1,59 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+/** Create a real (symlink-resolved) temp dir that is removed after the test. */
+export function tmpDir(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'flowkit-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+/** Write { 'rel/path': 'content' } under root. */
+export function writeTree(root, tree) {
+  for (const [rel, content] of Object.entries(tree)) {
+    const file = path.join(root, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+  }
+}
+
+/** Snapshot every entry under root: files by content, symlinks by target, dirs as 'dir'. */
+export function snapshot(root) {
+  const out = {};
+  const walk = (rel) => {
+    const entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const r = rel ? `${rel}/${entry.name}` : entry.name;
+      const abs = path.join(root, r);
+      if (entry.isSymbolicLink()) out[r] = `symlink:${fs.readlinkSync(abs)}`;
+      else if (entry.isDirectory()) {
+        out[`${r}/`] = 'dir';
+        walk(r);
+      } else out[r] = fs.readFileSync(abs, 'utf8');
+    }
+  };
+  walk('');
+  return out;
+}
+
+/** Minimal valid canonical asset repo used across tests. */
+export const VALID_REPO = {
+  'skills/demo-skill/SKILL.md':
+    '---\nname: demo-skill\ndescription: Use when testing flowkit fixtures.\n---\n\n# Demo\n\nSee [guide](references/guide.md).\n',
+  'skills/demo-skill/references/guide.md': '# Guide\n',
+  'skills/other-skill/SKILL.md':
+    '---\nname: other-skill\ndescription: Use when a second fixture skill is needed.\n---\n\n# Other\n',
+  'agents/demo-agent.md':
+    '---\nname: demo-agent\ndescription: Fixture agent used by tests.\n---\n\nYou are a fixture agent.\n',
+  'rules/00-core.md': '# Core\n\nAlways verify before claiming success.\n',
+  'rules/10-extra.md': '# Extra\n\nDelegate politely.\n',
+};
+
+/** Write VALID_REPO (plus overrides; a null value deletes a file) into a fresh temp dir. */
+export function makeRepo(t, overrides = {}) {
+  const dir = tmpDir(t);
+  const tree = { ...VALID_REPO, ...overrides };
+  writeTree(dir, Object.fromEntries(Object.entries(tree).filter(([, v]) => v !== null)));
+  return dir;
+}
