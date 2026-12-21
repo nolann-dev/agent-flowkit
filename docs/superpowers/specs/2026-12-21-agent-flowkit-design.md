@@ -103,6 +103,8 @@ Every skill is a directory `skills/<name>/SKILL.md` that follows the Agent Skill
 
 The v1 skill set is exactly: `using-flowkit`, `flow-feature`, `flow-bugfix`, `flow-quick`, `flow-research`, `flow-refactor`, `flow-release`. `using-flowkit` routes tasks and loads one circle; each `flow-*` skill can also be invoked directly.
 
+Because users may install a subset (§6.6), the router never assumes a circle is installed: if the chosen circle is missing, it says so, names the closest installed circle, and offers to proceed with it or to install the missing one. Dependencies between assets are declared in `flowkit.manifest.json` as `uses` per skill (for example `"flow-feature": { "uses": { "agents": ["implementer", "code-reviewer", "qa-verifier"], "skills": [] } }`).
+
 **Superpowers fallback:** every `flow-*` skill that references a superpowers skill includes a compact fallback checklist for the case where that skill is not installed. The fallback preserves the minimum discipline of the step (for example, reproduce before fixing; write a failing test before the fix; run verification before claiming success). The router says which dependencies are in use and never pretends a missing skill ran.
 
 **Harness capability fallback:** skills describe actions, and each harness tool map states which actions are native, which are emulated, and which are unavailable. When a harness has no subagent capability (or a target does not install agents), the skill performs the step inline in the current session and keeps the same gates; when there is no worktree facility, it uses a branch only after the human approves that change. The router never claims a subagent or gate ran when the harness cannot do it.
@@ -199,8 +201,8 @@ Package `agent-flowkit`; binary `flowkit`; Node ≥ 20; no runtime npm dependenc
 
 | Command | Purpose |
 |---|---|
-| `flowkit init` | Interactive first run: detect harnesses by existing directories, let the user pick scope and targets, offer to install missing superpowers, write config, then run `sync`. |
-| `flowkit sync` | Non-interactive install/update. Flags: `--scope global\|project`, `--targets all\|<comma list>`, `--copy`, `--dry-run`, `--with-deps`. No network access unless `--with-deps` is given. |
+| `flowkit init` | Interactive first run or re-run: detect harnesses by existing directories, let the user pick scope, targets, and which skills/agents/rules to install (§6.6), offer to install missing superpowers, show a summary of additions/removals, write config, then run `sync`. |
+| `flowkit sync` | Non-interactive install/update to the selected desired state. Flags: `--scope global\|project`, `--targets all\|<comma list>`, `--skills`, `--agents`, `--rules` (§6.6), `--copy`, `--dry-run`, `--with-deps`. No network access unless `--with-deps` is given. |
 | `flowkit build` | Validate canonical assets and compile target artifacts into `dist/`. `--check` fails when `dist/` is missing or stale. |
 | `flowkit doctor` | Verify the current installation: canonical validity, every managed link/copy, instruction blocks, and required superpowers skills for the selected targets. `--json` for tooling. Exits non-zero on errors (including missing required peer skills unless `--no-deps` is used). |
 | `flowkit unlink` | Remove only entries recorded as flowkit-managed. Never deletes user-modified copies; reports them. |
@@ -235,7 +237,7 @@ Every mapping is checked against the harness's current documentation and covered
 
 ### 6.4 Safety, ownership, and state
 
-- **Config:** project `.flowkit/config.json`; user `~/.flowkit/config.json`, holding `version`, `targets`, and default `mode` (`symlink` or `copy`); CLI flags override it. **State:** project `.flowkit/state.json`; user `~/.flowkit/state.json`. State records every created link, generated/copied file with a content hash, inserted rule block, appended import line, and created file. Config/state are pretty-printed JSON; writing uses temp-file + rename.
+- **Config:** project `.flowkit/config.json`; user `~/.flowkit/config.json`, holding `version`, `targets`, default `mode` (`symlink` or `copy`), and optional `select` (§6.6); CLI flags override it for that run. **State:** project `.flowkit/state.json`; user `~/.flowkit/state.json`. State records every created link, generated/copied file with a content hash, inserted rule block, appended import line, and created file. Config/state are pretty-printed JSON; writing uses temp-file + rename.
 - **Preflight:** load config, validate canonical assets, resolve targets and paths, build a complete plan, then check conflicts before writing. If a destination exists and is not flowkit-managed, `sync` aborts with the exact path and leaves the system unchanged.
 - **Symlink mode (default):** skill directories and canonical agent files are linked to the canonical source when the target accepts the canonical file verbatim. Target-generated agent outputs (Codex TOML, OpenCode files, and Claude files enriched from meta) are written as generated files tracked by content hash, because an enriched file cannot be a symlink to its canonical source. Symlink targets are resolved and checked to stay within the repo/flowkit-managed roots; the CLI refuses to overwrite a real file or a directory it does not own. Copy mode (`--copy`) copies skills and unmodified canonical agents too and is for Windows or filesystems without symlink permission; copies are identified by state entries and content hashes.
 - **Conflict on update:** if a managed item was modified by the user, `sync` reports it and does not overwrite it; `--force` is not provided for v1. The user removes the marker or the item to reinstall.
@@ -255,6 +257,56 @@ Every mapping is checked against the harness's current documentation and covered
 - `npx skills add <owner>/agent-flowkit` is supported by the root `skills/` layout.
 - The npm package exposes the CLI and canonical assets; release tooling validates each manifest.
 
+### 6.6 Selective install
+
+Users choose which skills, agents, and rules to install instead of always installing everything.
+
+**Config `select`.** Each of `skills`, `agents`, `rules` takes exactly one form:
+
+| Value | Meaning | Items added in a future flowkit version |
+|---|---|---|
+| `true` (or key absent) | Install all of this kind | Installed |
+| `false` | Install none of this kind | Not installed |
+| `{ "exclude": [names] }` | All except the listed names | Installed |
+| `{ "include": [names] }` | Only the listed names | Not installed |
+
+```json
+{
+  "version": 1,
+  "targets": ["dsh", "pilot-board"],
+  "mode": "symlink",
+  "select": {
+    "skills": { "exclude": ["flow-release"] },
+    "agents": { "include": ["debugger", "implementer"] },
+    "rules": true
+  }
+}
+```
+
+Rule items are rule filenames (for example `10-code-hygiene.md`). A missing `select` installs everything, so configs without it keep working. Names that no longer exist produce a warning and are ignored. A malformed `select` (unknown kind, both `include` and `exclude`, non-string names) is a validation error.
+
+**Filtering.** `sync` filters the loaded assets by the selection before any adapter plans, so adapters are unaware of selection and one selection applies to all targets. The rules block is compiled from the selected rule files only; with no selected rules, no block is planned.
+
+**Desired state and removal.** `sync` treats the selection plus targets as the complete desired state. Any state entry that is no longer planned (a deselected item, or a target no longer selected) is removed with the same rules as `unlink`: user-modified items are kept and reported, and empty flowkit-created directories are removed. `--dry-run` lists `would remove` items. `init` shows these removals in its summary before confirming.
+
+**Flags.** `--skills`, `--agents`, `--rules` each accept `all`, `none`, a comma list of names to include (`a,b`), or a comma list of names to exclude prefixed with `-` (`-a,-b`); mixing included and excluded names in one flag is a usage error, and so is an unknown name in a flag (unlike config, where it is only a warning, because a flag typo should not silently install the wrong set). Flags override the saved selection for that kind for that run only and are never written to config; only `init` writes config.
+
+**Dependencies.** Missing dependencies never block installation. Using `uses` from `flowkit.manifest.json`, `init` and `sync` warn when a selected skill uses an unselected agent or skill (for example `flow-feature: code-reviewer agent not installed → review runs inline`), and when rules are installed without the `using-flowkit` router. Skills rely on their inline fallbacks (§4.1).
+
+**Wizard steps.** `init` asks, in order:
+
+1. Scope (project or global).
+2. Targets, with detected harnesses pre-ticked.
+3. Kinds to install: Skills, Agents, Rules. The Agents step is skipped with a note when no selected target installs agents.
+4. "Customize individual items?" (default no → all items of each ticked kind, saved as `true`).
+5. If customizing: one numbered checklist per ticked kind, showing each item's name and description. Input toggles numbers (`2 7`), `a` selects all, `n` selects none, Enter accepts. First run starts all ticked; a re-run starts from the saved selection.
+6. If customizing: "Install items added in future flowkit versions automatically?" Yes saves `exclude` lists; no saves `include` lists.
+7. Dependency warnings for the chosen set.
+8. Superpowers offer (§6.4).
+9. Summary of items to add and to remove, plus warnings; confirm writes config and runs `sync`, or go back to step 3.
+
+The wizard uses `node:readline` with numbered toggles (no raw-mode key handling), so it behaves the same in every terminal and on Windows. Without an interactive terminal, `init` exits with code 2 and suggests the equivalent `flowkit sync` flags. Prompts go through an injected question interface so tests can script answers.
+
 ## 7. Validation, error handling, and testing
 
 ### 7.1 Validation
@@ -263,6 +315,8 @@ Every mapping is checked against the harness's current documentation and covered
 - Agents: pilot-board strictness (only `name`/`description` frontmatter, name regex and filename match, one-line description ≤ 1024, body ≤ 16 KB), unique names, meta keys valid and fields well-formed.
 - Rules: non-empty, no unresolved template tokens, compiled block ≤ 8 KB, marker-safe content.
 - Manifest pins: required superpowers skills and the compatible tag exist in the manifest; missing required names are a validation error.
+- Manifest `uses`: every referenced skill or agent name exists in the canonical assets.
+- Config `select`: well-formed per §6.6.
 - `sync` aborts before writing on any validation error; messages identify the file and field.
 
 ### 7.2 Error handling
@@ -278,6 +332,7 @@ Every mapping is checked against the harness's current documentation and covered
 - **Unit tests (`node:test`):** validators (including rejecting oversized agents and invalid skill names), compilers to Claude MD, Codex TOML, OpenCode MD, Cursor MDC, and Gemini; rule patching preserving outside bytes and ignoring markers inside fences; import detection; state/ownership logic; conflict and modified-file handling; superpowers requirement parsing; duplicate detection.
 - **Integration tests with fixtures:** each target's planned file tree matches; `sync` is idempotent; a pre-existing user file causes an abort with no changes; `unlink` restores the fixture's original state byte-for-byte; copy-mode hashes and modifications behave as specified; `--dry-run` writes nothing; global scope uses a temporary HOME.
 - **CLI tests:** exit codes, `doctor --json`, `build --check`, and `init` with a non-interactive fixture or mocked prompts.
+- **Selective install tests:** each `select` form and flag form; rules block compiled from selected files only; deselected items removed on the next `sync` (user-modified ones kept); `--dry-run` lists removals; dependency warnings; wizard flows for default, customized include/exclude, re-run diff, and no-TTY exit.
 - **Superpowers tests:** fixture skill roots for found/missing/duplicate layouts; clone behavior is not exercised against the network in unit tests (a local git fixture simulates the clone); manual smoke covers a real pin.
 - **CI:** GitHub Actions on Node 20, 22, and 24 for Ubuntu and macOS, plus a Windows compatibility job (copy mode) running `npm test`, `flowkit build --check`, and an `npm pack` install smoke test. Tests do not require network access.
 - **Manual smoke guides:** `tests/smoke/<harness>.md` for DSH, `dsh-pilot-board`, Claude Code, Codex, Cursor, Gemini CLI, and OpenCode: install in a scratch repo, confirm the harness lists the skills and agents, invoke the router, and test `unlink` cleanly. The v1 release is not complete until DSH, pilot-board, and Claude Code smoke checks pass.
@@ -294,7 +349,7 @@ Every mapping is checked against the harness's current documentation and covered
 ## 9. Definition of done for v1
 
 - Canonical skills (router + 6 circles), 7 agents, and 3 rules exist, pass validation, and follow their format constraints.
-- The CLI implements `init`, `sync`, `build`, `doctor`, and `unlink` with the scope/target flags, symlink and copy modes, ownership/state, rule patching, conflict protection, and superpowers discovery/install behavior described above; it has no runtime npm dependencies.
+- The CLI implements `init`, `sync`, `build`, `doctor`, and `unlink` with the scope/target flags, selective install (§6.6), symlink and copy modes, ownership/state, rule patching, conflict protection, and superpowers discovery/install behavior described above; it has no runtime npm dependencies.
 - Native manifests and the DSH bundle reference the same canonical assets and are validated; `npx skills add` layouts are documented.
 - All automated tests and CI jobs pass, including idempotent sync, non-destructive conflicts, and byte-for-byte unlink in fixture projects.
 - On a fresh machine, `npx agent-flowkit init` correctly detects and configures the chosen targets; `flowkit doctor` reports green once dependencies are installed, or reports the exact missing-superpowers remediation otherwise.
