@@ -1,0 +1,95 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { hashPath, sha256, lstatOrNull, linkPointsTo, writeTarget } from '../fsutil.mjs';
+import { inspectBlock } from '../rules/block.mjs';
+import { findEntry } from '../state.mjs';
+
+/**
+ * Status of one planned op against the filesystem and state:
+ *  create    – destination absent (or block absent from an existing file)
+ *  update    – flowkit-managed and untouched, but differs from the plan
+ *  unchanged – already exactly as planned
+ *  modified  – flowkit-managed but changed by the user; never overwritten
+ *  conflict  – exists and is not flowkit-managed; sync aborts before writing
+ */
+function classifyInstall(abs, op, entry, mode) {
+  const st = lstatOrNull(abs);
+  if (!st) return { status: 'create' };
+  if (!entry) return { status: 'conflict', reason: 'exists and is not managed by flowkit' };
+  if (entry.kind === 'link') {
+    if (!st.isSymbolicLink() || !linkPointsTo(abs, entry.src)) {
+      return { status: 'modified', reason: 'managed link was replaced or retargeted' };
+    }
+    return mode === 'symlink' && entry.src === op.src ? { status: 'unchanged' } : { status: 'update' };
+  }
+  if (entry.kind === 'copy') {
+    if (st.isSymbolicLink() || hashPath(abs) !== entry.hash) {
+      return { status: 'modified', reason: 'managed copy was edited' };
+    }
+    const same = mode === 'copy' && entry.src === op.src && hashPath(op.src) === entry.hash;
+    return same ? { status: 'unchanged' } : { status: 'update' };
+  }
+  return { status: 'conflict', reason: `state records a ${entry.kind}, but the plan installs a skill or agent` };
+}
+
+function classifyFile(abs, op, entry) {
+  const st = lstatOrNull(abs);
+  if (!st) return { status: 'create' };
+  if (!entry || entry.kind !== 'file') return { status: 'conflict', reason: 'exists and is not managed by flowkit' };
+  if (!st.isFile() || sha256(fs.readFileSync(abs)) !== entry.hash) {
+    return { status: 'modified', reason: 'managed file was edited' };
+  }
+  return entry.hash === sha256(op.content) ? { status: 'unchanged' } : { status: 'update' };
+}
+
+function classifyBlock(abs, op, entry) {
+  // A symlinked instruction file (e.g. AGENTS.md → shared rules) is patched through the link.
+  const st = lstatOrNull(writeTarget(abs));
+  if (!st) return { status: 'create' };
+  if (!st.isFile()) return { status: 'conflict', reason: 'is not a regular file' };
+  const text = fs.readFileSync(abs, 'utf8');
+  const found = inspectBlock(text);
+  if (found.status === 'conflict') return { status: 'conflict', reason: found.message };
+  if (found.status === 'none') return { status: 'create' };
+  if (!entry || entry.kind !== 'block') return { status: 'update', reason: 'adopting existing flowkit block' };
+  const current = text.slice(found.block.start, found.block.end);
+  if (sha256(current) !== entry.hash) return { status: 'modified', reason: 'managed block was edited' };
+  return current === op.content ? { status: 'unchanged' } : { status: 'update' };
+}
+
+export function classify({ root, op, entry, mode }) {
+  const abs = path.join(root, op.dest);
+  if (op.kind === 'install') return classifyInstall(abs, op, entry, mode);
+  if (op.kind === 'file') return classifyFile(abs, op, entry);
+  return classifyBlock(abs, op, entry);
+}
+
+/**
+ * Where dest would really live: realpath of its nearest existing ancestor plus the rest.
+ * Lets preflight spot two dests that alias through a symlinked parent directory
+ * (e.g. dsh-pilot-board links .agents/skills → ../.agent/skills).
+ */
+export function realDest(root, dest) {
+  let dir = path.dirname(path.join(root, dest));
+  const rest = [path.basename(dest)];
+  while (!fs.existsSync(dir)) {
+    rest.unshift(path.basename(dir));
+    dir = path.dirname(dir);
+  }
+  return path.join(fs.realpathSync(dir), ...rest);
+}
+
+/**
+ * Classify every planned op. An op whose real location equals an earlier op's is 'shared'
+ * and skipped. Returns items: { op, entry, status, reason? }.
+ */
+export function preflight({ root, plan, state, mode }) {
+  const seen = new Map();
+  return plan.ops.map((op) => {
+    const real = realDest(root, op.dest);
+    if (seen.has(real)) return { op, entry: null, status: 'shared', reason: `same location as ${seen.get(real)}` };
+    seen.set(real, op.dest);
+    const entry = findEntry(state, op.dest);
+    return { op, entry, ...classify({ root, op, entry, mode }) };
+  });
+}
