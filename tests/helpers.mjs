@@ -39,6 +39,16 @@ export function snapshot(root) {
 
 /** Minimal valid canonical asset repo used across tests. */
 export const VALID_REPO = {
+  'flowkit.manifest.json': `${JSON.stringify({
+    version: 1,
+    superpowers: { repo: 'https://github.com/obra/superpowers.git', tag: 'v7.1.0', skills: ['brainstorming', 'writing-plans'] },
+    skills: {
+      'demo-skill': { uses: { skills: ['other-skill'], agents: ['demo-agent'], superpowers: ['brainstorming'] } },
+      'other-skill': {},
+    },
+    agents: { 'demo-agent': {} },
+    rules: ['00-core.md', '10-extra.md'],
+  }, null, 2)}\n`,
   'skills/demo-skill/SKILL.md':
     '---\nname: demo-skill\ndescription: Use when testing flowkit fixtures.\n---\n\n# Demo\n\nSee [guide](references/guide.md).\n',
   'skills/demo-skill/references/guide.md': '# Guide\n',
@@ -49,6 +59,12 @@ export const VALID_REPO = {
   'rules/00-core.md': '# Core\n\nAlways verify before claiming success.\n',
   'rules/10-extra.md': '# Extra\n\nDelegate politely.\n',
 };
+
+export function withManifest(overrides, edit) {
+  const manifest = JSON.parse(VALID_REPO['flowkit.manifest.json']);
+  edit(manifest);
+  return { ...overrides, 'flowkit.manifest.json': `${JSON.stringify(manifest, null, 2)}\n` };
+}
 
 /** Write VALID_REPO (plus overrides; a null value deletes a file) into a fresh temp dir. */
 export function makeRepo(t, overrides = {}) {

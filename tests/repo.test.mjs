@@ -21,5 +21,8 @@ test('loadRepo aggregates issues from every asset kind', (t) => {
     'skills/bad/SKILL.md: frontmatter: missing frontmatter: file must start with a --- block',
     'agents/x.md: name: must equal "x"',
     'rules/50-empty.md: content: must not be empty',
+    'skills/bad/SKILL.md: manifest: missing entry in flowkit.manifest.json skills',
+    'agents/x.md: manifest: missing entry in flowkit.manifest.json agents',
+    'rules/50-empty.md: manifest: missing entry in flowkit.manifest.json rules',
   ]);
 });

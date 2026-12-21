@@ -8,16 +8,18 @@ export const SKILL_KEYS = new Set(['name', 'description', 'whenToUse', 'metadata
 export const MAX_SKILL_BODY_LINES = 500;
 const REFERENCE_RE = /(?:\]\(|`)(references\/[^)`\s#]+)/g;
 
-/** Load and validate skills/<name>/SKILL.md. Returns { skills, issues }. */
+/** Load validated skills and inventory every skill directory. */
 export function loadSkills(root) {
   const skillsDir = path.join(root, 'skills');
   const skills = [];
+  const inventory = [];
   const issues = [];
   if (!fs.existsSync(skillsDir)) {
-    return { skills, issues: [{ file: 'skills', field: 'directory', message: 'skills/ directory is missing' }] };
+    return { skills, inventory, issues: [{ file: 'skills', field: 'directory', message: 'skills/ directory is missing' }] };
   }
   for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true }).sort(byName)) {
     if (!entry.isDirectory()) continue;
+    inventory.push({ name: entry.name });
     const dir = path.join(skillsDir, entry.name);
     const rel = `skills/${entry.name}/SKILL.md`;
     const file = path.join(dir, 'SKILL.md');
@@ -51,5 +53,5 @@ export function loadSkills(root) {
     }
     if (issues.length === before) skills.push({ name: data.name, dir, description: data.description });
   }
-  return { skills, issues };
+  return { skills, issues, inventory };
 }

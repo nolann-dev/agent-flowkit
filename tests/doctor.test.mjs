@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runSync } from '../src/engine/sync.mjs';
 import { runDoctor } from '../src/engine/doctor.mjs';
-import { makeRepo, tmpDir, writeTree } from './helpers.mjs';
+import { makeRepo, tmpDir, withManifest, writeTree } from './helpers.mjs';
 
 function setup(t) {
   const sourceRoot = makeRepo(t);
@@ -32,7 +32,10 @@ test('reports broken links, modified blocks, and outdated items', (t) => {
   const { sourceRoot, root, opts } = setup(t);
   runSync(opts);
   fs.rmSync(path.join(sourceRoot, 'skills/other-skill'), { recursive: true });
-  writeTree(sourceRoot, { 'rules/10-extra.md': '# Extra\n\nNew text.\n' });
+  writeTree(sourceRoot, withManifest({ 'rules/10-extra.md': '# Extra\n\nNew text.\n' }, (m) => {
+    delete m.skills['other-skill'];
+    m.skills['demo-skill'].uses.skills = [];
+  }));
   const r1 = runDoctor({ ...opts, targets: null });
   assert.deepEqual(codes(r1), ['error broken-link .agents/skills/other-skill', 'error broken-link .agent/skills/other-skill']);
   const r2 = runDoctor(opts);
@@ -43,7 +46,7 @@ test('reports broken links, modified blocks, and outdated items', (t) => {
 });
 
 test('reports invalid assets and bad targets', (t) => {
-  const sourceRoot = makeRepo(t, { 'rules/50-empty.md': '' });
+  const sourceRoot = makeRepo(t, withManifest({ 'rules/50-empty.md': '' }, (m) => m.rules.push('50-empty.md')));
   const root = tmpDir(t);
   const r = runDoctor({ sourceRoot, root, scope: 'project', targets: 'all' });
   assert.deepEqual(codes(r), ['error invalid-asset']);
