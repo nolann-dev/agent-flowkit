@@ -13,6 +13,8 @@ export default {
   installsAgents: true,
   compilesAgents: false,
   skillsRoot,
+  detect: { project: ['.agent'], global: [] },
+  envHomes: [],
   plan({ repo }) {
     const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `${skillsRoot()}/${s.name}`, isDir: true }));
     for (const a of repo.agents) {

@@ -13,6 +13,8 @@ export default {
   installsAgents: true,
   compilesAgents: true,
   skillsRoot,
+  detect: { project: ['.gemini'], global: ['.gemini'] },
+  envHomes: [],
   plan({ repo, scope }) {
     const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `${skillsRoot(scope)}/${s.name}`, isDir: true }));
     for (const a of repo.agents) {

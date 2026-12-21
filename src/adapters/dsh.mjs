@@ -11,6 +11,11 @@ export default {
   installsAgents: false,
   compilesAgents: false,
   skillsRoot,
+  detect: { project: ['.dsh'], global: ['.dsh'] },
+  envHomes: [
+    { variable: 'DSH_HOME', defaultPath: '.dsh' },
+    { variable: 'DSH_AGENTS_HOME', defaultPath: '.agents' },
+  ],
   plan({ repo, scope }) {
     const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `${skillsRoot(scope)}/${s.name}`, isDir: true }));
     if (repo.rulesBlock) {

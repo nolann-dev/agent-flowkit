@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { loadRepo } from '../src/repo.mjs';
-import { resolveTargets, parseTargetList } from '../src/adapters/index.mjs';
+import { ADAPTERS, resolveTargets, parseTargetList } from '../src/adapters/index.mjs';
 import dsh from '../src/adapters/dsh.mjs';
 import pilotBoard from '../src/adapters/pilot-board.mjs';
 import { makeRepo } from './helpers.mjs';
@@ -64,4 +64,27 @@ test('resolveTargets handles all, explicit lists, unknown names, and unsupported
 test('parseTargetList', () => {
   assert.equal(parseTargetList('all'), 'all');
   assert.deepEqual(parseTargetList(' dsh, pilot-board ,'), ['dsh', 'pilot-board']);
+});
+
+test('every adapter declares the metadata the registry and detectors rely on', () => {
+  for (const adapter of ADAPTERS) {
+    assert.equal(typeof adapter.name, 'string', `${adapter.name}.name`);
+    assert.ok(Array.isArray(adapter.scopes), `${adapter.name}.scopes`);
+    assert.ok(adapter.reads && typeof adapter.reads === 'object', `${adapter.name}.reads`);
+    assert.equal(typeof adapter.installsAgents, 'boolean', `${adapter.name}.installsAgents`);
+    assert.equal(typeof adapter.skillsRoot, 'function', `${adapter.name}.skillsRoot`);
+    assert.ok(adapter.detect && typeof adapter.detect === 'object', `${adapter.name}.detect`);
+    for (const scope of ['project', 'global']) {
+      assert.ok(Array.isArray(adapter.detect[scope]), `${adapter.name}.detect.${scope}`);
+      for (const marker of adapter.detect[scope]) {
+        assert.equal(typeof marker, 'string', `${adapter.name}.detect.${scope} markers`);
+      }
+    }
+    assert.ok(Array.isArray(adapter.envHomes), `${adapter.name}.envHomes`);
+    for (const home of adapter.envHomes) {
+      assert.equal(typeof home.variable, 'string', `${adapter.name}.envHomes.variable`);
+      assert.equal(typeof home.defaultPath, 'string', `${adapter.name}.envHomes.defaultPath`);
+    }
+    assert.equal(typeof adapter.plan, 'function', `${adapter.name}.plan`);
+  }
 });

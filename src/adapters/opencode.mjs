@@ -17,6 +17,8 @@ export default {
   installsAgents: true,
   compilesAgents: true,
   skillsRoot,
+  detect: { project: ['.opencode'], global: ['.config/opencode'] },
+  envHomes: [],
   plan({ repo, scope }) {
     const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `${skillsRoot(scope)}/${s.name}`, isDir: true }));
     const prefix = scope === 'global' ? '.config/opencode' : '.opencode';

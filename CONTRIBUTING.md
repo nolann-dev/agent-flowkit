@@ -124,8 +124,8 @@ Reference it from `.flowkit/config.json` (project) or `~/.flowkit/config.json` (
 
 An adapter is one module in `src/adapters/`. Follow the existing modules, such as `src/adapters/dsh.mjs`.
 
-1. Default-export an object with the target `name`, supported `scopes` (`project` and/or `global`), the skill roots the harness `reads`, `installsAgents`, `compilesAgents`, `skillsRoot(scope)`, and a `plan({ repo, scope, root })` function. `plan` returns `{ ops, notes }` using the engine's op kinds (for example `install`, `file`, `block`, and `line`). Adapter notes report manual steps.
-2. Add the module to the `ADAPTERS` array in `src/adapters/index.mjs`. The CLI target list is derived from that registry.
+1. Default-export an object with the target `name`, supported `scopes` (`project` and/or `global`), the skill roots the harness `reads`, `installsAgents`, `compilesAgents`, `skillsRoot(scope)`, detection markers `detect` (`{ project, global }` arrays of marker directories relative to the project root or home), environment overrides `envHomes` (`[{ variable, defaultPath }]` with `defaultPath` relative to home), and a `plan({ repo, scope, root })` function. Use empty arrays where a field does not apply. `plan` returns `{ ops, notes }` using the engine's op kinds (for example `install`, `file`, `block`, and `line`). Adapter notes report manual steps.
+2. Add the module to the `ADAPTERS` array in `src/adapters/index.mjs`. The CLI target list, harness detection (`src/init/detect.mjs`), and environment warnings (`src/env.mjs`) are all derived from that registry, so no other table needs updating.
 3. Add tests: planned paths for each supported scope against fixtures, conflict handling, `sync` idempotence, and an `unlink` round-trip. Document the harness paths in `docs/harnesses/` and add a smoke guide in `tests/smoke/`.
 4. Only add paths verified against the harness's current documentation. A target with no verified write path reports a manual step instead of guessing.
 

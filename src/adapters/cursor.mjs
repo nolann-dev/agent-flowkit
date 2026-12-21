@@ -14,6 +14,8 @@ export default {
   installsAgents: false,
   compilesAgents: false,
   skillsRoot,
+  detect: { project: ['.cursor'], global: ['.cursor'] },
+  envHomes: [],
   plan({ repo, scope }) {
     const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `${skillsRoot(scope)}/${s.name}`, isDir: true }));
     const notes = [];

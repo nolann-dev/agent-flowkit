@@ -1,10 +1,5 @@
 import path from 'node:path';
-
-const OVERRIDES = [
-  { variable: 'DSH_HOME', target: 'dsh', dir: '.dsh' },
-  { variable: 'DSH_AGENTS_HOME', target: 'dsh', dir: '.agents' },
-  { variable: 'CODEX_HOME', target: 'codex', dir: '.codex' },
-];
+import { ADAPTERS } from './adapters/index.mjs';
 
 /**
  * Warn when a harness home override would hide flowkit's global installs.
@@ -14,13 +9,15 @@ export function envWarnings({ env = {}, home, targets = [], scope }) {
   if (scope !== 'global') return [];
   const selected = new Set(targets);
   const warnings = [];
-  for (const { variable, target, dir } of OVERRIDES) {
-    if (!selected.has(target)) continue;
-    const value = env[variable];
-    if (typeof value !== 'string' || value === '') continue;
-    const fallback = path.join(home, dir);
-    if (path.resolve(value) === path.resolve(fallback)) continue;
-    warnings.push(`${variable} is set to ${value}; flowkit writes ${fallback} — ${target} will not see global installs`);
+  for (const adapter of ADAPTERS) {
+    if (!selected.has(adapter.name)) continue;
+    for (const { variable, defaultPath } of adapter.envHomes) {
+      const value = env[variable];
+      if (typeof value !== 'string' || value === '') continue;
+      const fallback = path.join(home, defaultPath);
+      if (path.resolve(value) === path.resolve(fallback)) continue;
+      warnings.push(`${variable} is set to ${value}; flowkit writes ${fallback} — ${adapter.name} will not see global installs`);
+    }
   }
   return warnings;
 }
