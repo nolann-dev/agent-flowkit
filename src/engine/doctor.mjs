@@ -13,9 +13,11 @@ import { resolveTargets } from '../adapters/index.mjs';
 import { envWarnings } from '../env.mjs';
 import { requiredSuperpowers } from '../deps.mjs';
 import { discoverSkills, superpowersStatus, missingSuperpowersMessage } from '../deps/discover.mjs';
+import { assertEntryKind } from './ops.mjs';
 
 /** Integrity of one state entry. Returns null when healthy, else { code, message }. */
-function checkEntry(root, entry) {
+export function checkEntry(root, entry) {
+  assertEntryKind(entry.kind);
   const abs = path.join(root, entry.dest);
   const st = lstatOrNull(abs);
   if (!st) return { code: 'missing', message: 'managed item is missing; run flowkit sync' };

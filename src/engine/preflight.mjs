@@ -6,6 +6,7 @@ import { inspectBlock } from '../rules/block.mjs';
 import { hasImport } from '../rules/imports.mjs';
 import { discoverSkills } from '../deps/discover.mjs';
 import { entryFor, realDest } from './locate.mjs';
+import { assertOpKind } from './ops.mjs';
 
 export { realDest };
 
@@ -78,11 +79,15 @@ function classifyLine(abs, entry) {
 }
 
 export function classify({ root, op, entry, mode }) {
+  assertOpKind(op.kind);
   const abs = path.join(root, op.dest);
-  if (op.kind === 'install') return classifyInstall(abs, op, entry, mode);
-  if (op.kind === 'file') return classifyFile(abs, op, entry);
-  if (op.kind === 'line') return classifyLine(abs, entry);
-  return classifyBlock(abs, op, entry);
+  switch (op.kind) {
+    case 'install': return classifyInstall(abs, op, entry, mode);
+    case 'file': return classifyFile(abs, op, entry);
+    case 'line': return classifyLine(abs, entry);
+    case 'block': return classifyBlock(abs, op, entry);
+    default: throw new Error(`unknown op kind: ${op.kind}`);
+  }
 }
 
 function isInside(dir, target) {

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { hashPath, sha256, lstatOrNull, linkPointsTo, writeFileAtomic, writeTarget } from '../fsutil.mjs';
 import { inspectBlock, removeBlock } from '../rules/block.mjs';
 import { removeImportLine } from '../rules/imports.mjs';
+import { assertEntryKind } from './ops.mjs';
 
 /**
  * Remove one managed entry only if it is still exactly what flowkit wrote.
@@ -10,6 +11,7 @@ import { removeImportLine } from '../rules/imports.mjs';
  * Block files are edited through a symlink, never replacing or deleting the link itself.
  */
 export function removeManaged(root, entry) {
+  assertEntryKind(entry.kind);
   const abs = path.join(root, entry.dest);
   const st = lstatOrNull(abs);
   if (!st) return 'missing';
