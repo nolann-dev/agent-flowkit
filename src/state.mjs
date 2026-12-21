@@ -83,6 +83,9 @@ export function loadConfig(root) {
   if (t !== undefined && t !== 'all' && !(Array.isArray(t) && t.every((x) => typeof x === 'string'))) {
     throw new Error(`${file}: targets must be "all" or an array of target names`);
   }
+  if (config.overlays !== undefined && !(Array.isArray(config.overlays) && config.overlays.every((x) => typeof x === 'string'))) {
+    throw new Error(`${file}: overlays must be an array of strings`);
+  }
   const problems = validateSelect(config.select);
   if (problems.length > 0) throw new Error(`${file}: ${problems.join('; ')}`);
   return config;

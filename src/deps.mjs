@@ -1,5 +1,5 @@
 export function requiredSuperpowers(manifest, selectedRepo) {
-  const peers = selectedRepo.skills.flatMap(({ name }) => manifest.skills[name].uses?.superpowers ?? []);
+  const peers = selectedRepo.skills.flatMap(({ name }) => manifest.skills[name]?.uses?.superpowers ?? []);
   return [...new Set(peers)].sort();
 }
 
@@ -8,7 +8,7 @@ export function dependencyWarnings(manifest, selectedRepo) {
   const agents = new Set(selectedRepo.agents.map((agent) => agent.name));
   const warnings = [];
   for (const name of skills) {
-    const { uses } = manifest.skills[name];
+    const { uses } = manifest.skills[name] ?? {};
     for (const agent of uses?.agents ?? []) {
       if (!agents.has(agent)) warnings.push(`${name}: agent ${agent} is not selected → that step runs inline in the current session`);
     }

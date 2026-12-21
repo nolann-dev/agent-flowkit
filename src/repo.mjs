@@ -4,9 +4,10 @@ import { loadSkills } from './validate/skills.mjs';
 import { loadAgents } from './validate/agents.mjs';
 import { loadRules } from './validate/rules.mjs';
 import { loadMeta } from './meta.mjs';
+import { applyOverlays } from './overlays.mjs';
 
-/** Load and validate all canonical assets under sourceRoot. */
-export function loadRepo(sourceRoot) {
+/** Load and validate all canonical assets under sourceRoot, then merge overlays in order. */
+export function loadRepo(sourceRoot, { overlays = [] } = {}) {
   const root = fs.realpathSync(sourceRoot);
   const s = loadSkills(root);
   const a = loadAgents(root);
@@ -17,7 +18,7 @@ export function loadRepo(sourceRoot) {
   if (manifest) issues.push(...checkInventory(manifest, {
     skills: s.inventory, agents: a.inventory, rules: r.rules,
   }));
-  return {
+  const base = {
     root,
     manifest,
     skills: s.skills,
@@ -27,6 +28,7 @@ export function loadRepo(sourceRoot) {
     meta: m.meta,
     issues: [...s.issues, ...a.issues, ...r.issues, ...issues, ...m.issues],
   };
+  return applyOverlays(base, overlays).repo;
 }
 
 export function formatIssue(issue) {

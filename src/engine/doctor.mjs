@@ -42,9 +42,9 @@ const PREFLIGHT_CHECKS = {
  * select). When targets is null only recorded state is checked.
  * Returns { ok, checks: [{ level: 'error'|'warn', code, path?, message }] }.
  */
-export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', select = {}, strictKinds = [] }) {
+export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', select = {}, strictKinds = [], overlays = [] }) {
   const checks = [];
-  const repo = loadRepo(sourceRoot);
+  const repo = loadRepo(sourceRoot, { overlays });
   for (const issue of repo.issues) checks.push({ level: 'error', code: 'invalid-asset', message: formatIssue(issue) });
   const reported = new Set();
   const state = loadState(root);
@@ -57,7 +57,9 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', 
   }
   if (targets !== null && repo.issues.length === 0) {
     try {
-      const { plan, warnings, dependencyWarnings } = preparePlan({ sourceRoot, root, scope, targets, select, strictKinds });
+      const { plan, warnings, dependencyWarnings } = preparePlan({
+        sourceRoot, root, scope, targets, select, strictKinds, overlays,
+      });
       for (const message of warnings) checks.push({ level: 'warn', code: 'selection', message });
       for (const message of dependencyWarnings) checks.push({ level: 'warn', code: 'dependency', message });
       for (const item of preflight({ root, plan, state, mode })) {

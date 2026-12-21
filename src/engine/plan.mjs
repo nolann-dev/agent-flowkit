@@ -1,12 +1,14 @@
 import path from 'node:path';
 import { FlowkitError } from '../errors.mjs';
 
-/** Refuse to link or copy anything that is not inside the canonical source root. */
-export function assertInside(root, p) {
-  const rel = path.relative(root, p);
-  if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) {
-    throw new FlowkitError(`refusing to install ${p}: it is outside ${root}`);
+/** Refuse to link or copy anything that is not inside one of the allowed asset roots. */
+export function assertInside(roots, p) {
+  const allowed = Array.isArray(roots) ? roots : [roots];
+  for (const root of allowed) {
+    const rel = path.relative(root, p);
+    if (rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)) return;
   }
+  throw new FlowkitError(`refusing to install ${p}: it is outside ${allowed.join(', ')}`);
 }
 
 function sameOp(a, b) {
@@ -25,7 +27,7 @@ export function buildPlan({ repo, adapters, scope, root }) {
     const result = adapter.plan({ repo, scope, root });
     notes.push(...result.notes);
     for (const op of result.ops) {
-      if (op.kind === 'install') assertInside(repo.root, op.src);
+      if (op.kind === 'install') assertInside(repo.roots ?? [repo.root], op.src);
       const prev = byDest.get(op.dest);
       if (!prev) byDest.set(op.dest, { ...op, owners: [adapter.name] });
       else if (!sameOp(prev, op)) {

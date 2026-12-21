@@ -15,8 +15,8 @@ import { removeManaged, pruneEmptyDirs } from './remove.mjs';
  * problem. `strictKinds` lists kinds whose selection came from CLI flags (unknown names fail).
  * Returns { repo (selected), plan, warnings (selection), dependencyWarnings }.
  */
-export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKinds = [], root }) {
-  const loaded = loadRepo(sourceRoot);
+export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKinds = [], root, overlays = [] }) {
+  const loaded = loadRepo(sourceRoot, { overlays });
   if (loaded.issues.length > 0) {
     throw new FlowkitError(['validation failed:', ...loaded.issues.map((i) => `  ${formatIssue(i)}`)].join('\n'));
   }
@@ -26,6 +26,7 @@ export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKin
   return {
     repo, plan: buildPlan({ repo, adapters, scope, root }), warnings,
     dependencyWarnings: dependencyWarnings(loaded.manifest, repo),
+    overlayNotes: loaded.overlayNotes,
   };
 }
 
@@ -42,8 +43,10 @@ const REMOVE_STATUS = { removed: 'removed', missing: 'already-missing', modified
  * items with unlink's safety rules. Aborts before any write on validation errors or conflicts.
  * Returns { results: [{ dest, status, reason? }], notes, warnings }.
  */
-export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false, select = {}, strictKinds = [] }) {
-  const { plan, warnings, dependencyWarnings: dependencies } = preparePlan({ sourceRoot, scope, targets, select, strictKinds, root });
+export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false, select = {}, strictKinds = [], overlays = [] }) {
+  const { plan, warnings, dependencyWarnings: dependencies, overlayNotes } = preparePlan({
+    sourceRoot, scope, targets, select, strictKinds, root, overlays,
+  });
   const state = loadState(root);
   const items = preflight({ root, plan, state, mode });
   const conflicts = items.filter((i) => i.status === 'conflict');
@@ -68,5 +71,5 @@ export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false
     pruneEmptyDirs(root, state);
     saveState(root, state);
   }
-  return { results, notes: plan.notes, warnings: [...warnings, ...dependencies] };
+  return { results, notes: [...overlayNotes, ...plan.notes], warnings: [...warnings, ...dependencies] };
 }

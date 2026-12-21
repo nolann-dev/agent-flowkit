@@ -90,7 +90,8 @@ function resolveContext(values, { cwd, home }) {
     select[kind] = parseSelectFlag(kind, values[kind]);
     strictKinds.push(kind);
   }
-  return { scope, root, config, sourceRoot, targets, select, strictKinds };
+  const overlays = (config.overlays ?? []).map((dir) => path.resolve(root, dir));
+  return { scope, root, config, sourceRoot, targets, select, strictKinds, overlays };
 }
 
 const SYNC_VERBS = {
@@ -110,7 +111,7 @@ function cmdSync(values, ctx, log) {
   const dryRun = values['dry-run'] ?? false;
   const { results, notes, warnings } = runSync({
     sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets,
-    mode, dryRun, select: ctx.select, strictKinds: ctx.strictKinds,
+    mode, dryRun, select: ctx.select, strictKinds: ctx.strictKinds, overlays: ctx.overlays,
   });
   const verbs = dryRun ? DRY_VERBS : SYNC_VERBS;
   for (const r of results) log(`${verbs[r.status]} ${r.dest}${r.reason ? ` — ${r.reason}` : ''}`);
@@ -143,7 +144,7 @@ function cmdDoctor(values, ctx, log) {
   const mode = ctx.config.mode ?? 'symlink';
   const report = runDoctor({
     sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets,
-    mode, select: ctx.select, strictKinds: ctx.strictKinds,
+    mode, select: ctx.select, strictKinds: ctx.strictKinds, overlays: ctx.overlays,
   });
   if (values.json) {
     log(JSON.stringify(report, null, 2));
