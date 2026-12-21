@@ -13,7 +13,7 @@ import gemini from '../src/adapters/gemini.mjs';
 import opencode from '../src/adapters/opencode.mjs';
 import { claudeAgent, codexAgent, geminiAgent, opencodeAgent } from '../src/compile/agents.mjs';
 import { IMPORT_LINE } from '../src/rules/imports.mjs';
-import { makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
+import { SYMLINKS, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
 
 const META = {
   'demo-agent': {
@@ -117,15 +117,20 @@ test('claude project rules follow the CLAUDE.md decision cases', (t) => {
   const distinct = tmpDir(t);
   writeTree(distinct, { 'CLAUDE.md': '# Mine\n', 'AGENTS.md': '# Team\n' });
   assert.deepEqual(ruleOps(distinct), [{ kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE }]);
+});
 
+test('claude project rules follow a symlinked CLAUDE.md', { skip: !SYMLINKS }, (t) => {
+  const { repo } = loadMetaRepo(t);
+  const ruleOps = (root) => claude.plan({ repo, scope: 'project', root }).ops
+    .filter((op) => op.kind === 'line' || op.kind === 'block');
   const linked = tmpDir(t);
   writeTree(linked, { 'shared/INSTRUCTIONS.md': `# Mine\n\n${IMPORT_LINE}\n` });
   fs.symlinkSync('shared/INSTRUCTIONS.md', path.join(linked, 'CLAUDE.md'));
   assert.deepEqual(ruleOps(linked), [{ kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE }]);
 });
 
-test('claude and codex sync then unlink restore existing instruction files byte-for-byte', (t) => {
-  for (const mode of ['symlink', 'copy']) {
+for (const mode of ['symlink', 'copy']) {
+  test(`claude and codex sync then unlink restore existing instruction files byte-for-byte (${mode})`, { skip: mode === 'symlink' && !SYMLINKS }, (t) => {
     const sourceRoot = makeRepo(t);
     const root = tmpDir(t);
     writeTree(root, {
@@ -143,13 +148,13 @@ test('claude and codex sync then unlink restore existing instruction files byte-
     assert.ok(fs.existsSync(path.join(root, '.codex/agents/demo-agent.toml')));
     runUnlink({ root });
     assert.deepEqual(snapshot(root), before, mode);
-  }
-});
+  });
+}
 
 test('a synced Codex TOML equals the codexAgent output', (t) => {
   const { sourceRoot, repo } = loadMetaRepo(t);
   const root = tmpDir(t);
-  runSync({ sourceRoot, root, scope: 'project', targets: ['codex'], mode: 'symlink' });
+  runSync({ sourceRoot, root, scope: 'project', targets: ['codex'], mode: 'copy' });
   const file = path.join(root, '.codex/agents/demo-agent.toml');
   assert.equal(fs.readFileSync(file, 'utf8'), codexAgent(repo.agents[0], META['demo-agent'].codex));
 });
@@ -284,8 +289,8 @@ test('targets all in project scope plans shared destinations once with merged ow
   assert.deepEqual(agentsOps[0].owners, ['dsh', 'pilot-board', 'codex', 'cursor', 'opencode']);
 });
 
-test('targets all in project scope sync and unlink restore user instruction files byte-for-byte', (t) => {
-  for (const mode of ['symlink', 'copy']) {
+for (const mode of ['symlink', 'copy']) {
+  test(`targets all in project scope sync and unlink restore user instruction files byte-for-byte (${mode})`, { skip: mode === 'symlink' && !SYMLINKS }, (t) => {
     const sourceRoot = makeRepo(t);
     const root = tmpDir(t);
     writeTree(root, {
@@ -302,11 +307,11 @@ test('targets all in project scope sync and unlink restore user instruction file
     assert.ok(fs.existsSync(path.join(root, '.opencode/agents/demo-agent.md')));
     runUnlink({ root });
     assert.deepEqual(snapshot(root), before, mode);
-  }
-});
+  });
+}
 
-test('targets all in global scope sync and unlink restore user instruction files byte-for-byte', (t) => {
-  for (const mode of ['symlink', 'copy']) {
+for (const mode of ['symlink', 'copy']) {
+  test(`targets all in global scope sync and unlink restore user instruction files byte-for-byte (${mode})`, { skip: mode === 'symlink' && !SYMLINKS }, (t) => {
     const sourceRoot = makeRepo(t);
     const home = tmpDir(t);
     writeTree(home, {
@@ -328,5 +333,5 @@ test('targets all in global scope sync and unlink restore user instruction files
     assert.ok(fs.existsSync(path.join(home, '.config/opencode/agents/demo-agent.md')));
     runUnlink({ root: home });
     assert.deepEqual(snapshot(home), before, mode);
-  }
-});
+  });
+}

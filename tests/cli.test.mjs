@@ -32,7 +32,10 @@ test('sync → doctor → unlink round trip in a project', async (t) => {
   const source = makeRepo(t);
   const project = tmpDir(t);
   const home = makeHome(t);
-  writeTree(project, { 'AGENTS.md': '# Mine\n' });
+  writeTree(project, {
+    'AGENTS.md': '# Mine\n',
+    '.flowkit/config.json': '{"version":1,"targets":["all"],"mode":"copy"}\n',
+  });
   const before = snapshot(project);
   const sync = await run(['sync', '--targets', 'all', '--source', source], { cwd: project, home });
   assert.equal(sync.code, 0, sync.stderr);
@@ -63,11 +66,11 @@ test('sync errors: no targets, conflicts, unsupported scope', async (t) => {
   assert.equal(none.code, 1);
   assert.match(none.stderr, /no targets selected/);
   writeTree(project, { '.agent/agents/demo-agent.md': 'mine' });
-  const conflict = await run(['sync', '--targets', 'all', '--source', source], { cwd: project });
+  const conflict = await run(['sync', '--copy', '--targets', 'all', '--source', source], { cwd: project });
   assert.equal(conflict.code, 1);
   assert.match(conflict.stderr, /sync aborted; nothing was written/);
   const home = tmpDir(t);
-  const global = await run(['sync', '--scope', 'global', '--targets', 'pilot-board', '--source', source], { home });
+  const global = await run(['sync', '--copy', '--scope', 'global', '--targets', 'pilot-board', '--source', source], { home });
   assert.equal(global.code, 1);
   assert.match(global.stderr, /does not support global scope/);
 });
@@ -89,7 +92,7 @@ test('bin: global sync honors HOME', (t) => {
   const source = makeRepo(t);
   const home = tmpDir(t);
   const env = { ...process.env, HOME: home, USERPROFILE: home };
-  const r = spawnSync(process.execPath, [BIN, 'sync', '--scope', 'global', '--targets', 'dsh', '--source', source], { env, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [BIN, 'sync', '--copy', '--scope', 'global', '--targets', 'dsh', '--source', source], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(fs.existsSync(path.join(home, '.agents/AGENTS.md')));
   const u = spawnSync(process.execPath, [BIN, 'unlink', '--scope', 'global'], { env, encoding: 'utf8' });
@@ -100,7 +103,7 @@ test('bin: global sync honors HOME', (t) => {
 test('selection flags override config for one run and validate names', async (t) => {
   const source = makeRepo(t);
   const project = tmpDir(t);
-  writeTree(project, { '.flowkit/config.json': '{"targets":["dsh"],"select":{"skills":{"include":["demo-skill"]}}}' });
+  writeTree(project, { '.flowkit/config.json': '{"targets":["dsh"],"mode":"copy","select":{"skills":{"include":["demo-skill"]}}}' });
   const first = await run(['sync', '--source', source], { cwd: project });
   assert.equal(first.code, 0, first.stderr);
   assert.equal(fs.existsSync(path.join(project, '.agents/skills/other-skill')), false);
@@ -125,7 +128,7 @@ test('selection flags override config for one run and validate names', async (t)
 test('selection flags accept -name exclusions as a separate argument', async (t) => {
   const source = makeRepo(t);
   const project = tmpDir(t);
-  const sync = await run(['sync', '--targets', 'dsh', '--skills', '-other-skill', '--source', source], { cwd: project });
+  const sync = await run(['sync', '--copy', '--targets', 'dsh', '--skills', '-other-skill', '--source', source], { cwd: project });
   assert.equal(sync.code, 0, sync.stderr);
   assert.ok(fs.existsSync(path.join(project, '.agents/skills/demo-skill')));
   assert.equal(fs.existsSync(path.join(project, '.agents/skills/other-skill')), false);
@@ -134,7 +137,7 @@ test('selection flags accept -name exclusions as a separate argument', async (t)
 test('exclusions passed as a separate argument still validate unknown names', async (t) => {
   const source = makeRepo(t);
   const project = tmpDir(t);
-  const r = await run(['sync', '--targets', 'dsh', '--agents', '-demo-agent,-x', '--source', source], { cwd: project });
+  const r = await run(['sync', '--copy', '--targets', 'dsh', '--agents', '-demo-agent,-x', '--source', source], { cwd: project });
   assert.equal(r.code, 2);
   assert.match(r.stderr, /does not exist/);
 });

@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { removeManaged, pruneEmptyDirs } from '../src/engine/remove.mjs';
 import { hashPath, sha256 } from '../src/fsutil.mjs';
-import { tmpDir, writeTree, snapshot } from './helpers.mjs';
+import { SYMLINKS, tmpDir, writeTree, snapshot } from './helpers.mjs';
 
 const BLOCK = '<!-- flowkit:start -->\nx\n<!-- flowkit:end -->';
 
-test('removes an intact link, reports a retargeted one', (t) => {
+test('removes an intact link, reports a retargeted one', { skip: !SYMLINKS }, (t) => {
   const root = tmpDir(t);
   writeTree(root, { 'src/a/SKILL.md': 'a', 'src/b/SKILL.md': 'b' });
   fs.symlinkSync(path.join(root, 'src/a'), path.join(root, 'link'), 'dir');

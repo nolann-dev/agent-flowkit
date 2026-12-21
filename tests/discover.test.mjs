@@ -7,7 +7,7 @@ import { runSync } from '../src/engine/sync.mjs';
 import { runDoctor } from '../src/engine/doctor.mjs';
 import { main } from '../src/cli.mjs';
 import cursor from '../src/adapters/cursor.mjs';
-import { makeHome, makeRepo, tmpDir, writeTree } from './helpers.mjs';
+import { SYMLINKS, makeHome, makeRepo, tmpDir, writeTree } from './helpers.mjs';
 
 const SKILL = (name) => `---\nname: ${name}\ndescription: Fixture superpowers skill ${name}.\n---\n\n# ${name}\n`;
 
@@ -69,7 +69,7 @@ test('duplicates across ~/.agents/skills and ~/.claude/skills with different rea
 
   const sourceRoot = makeRepo(t);
   const report = runDoctor({
-    sourceRoot, root: home, home, scope: 'global', targets: ['cursor'], mode: 'symlink',
+    sourceRoot, root: home, home, scope: 'global', targets: ['cursor'], mode: 'copy',
   });
   const duplicates = report.checks.filter((c) => c.code === 'duplicate');
   assert.deepEqual(duplicates.map((c) => [c.level, c.code]), [['warn', 'duplicate']]);
@@ -78,7 +78,7 @@ test('duplicates across ~/.agents/skills and ~/.claude/skills with different rea
   assert.ok(duplicates[0].message.includes(path.join(home, '.claude/skills/brainstorming')));
 });
 
-test('the same real path through two symlinks is not a duplicate', (t) => {
+test('the same real path through two symlinks is not a duplicate', { skip: !SYMLINKS }, (t) => {
   const home = tmpDir(t);
   writeSkill(home, '.agents/vendor', 'brainstorming');
   fs.mkdirSync(path.join(home, '.agents/skills'), { recursive: true });
@@ -95,7 +95,7 @@ test('the same real path through two symlinks is not a duplicate', (t) => {
   assert.deepEqual(status, { missing: [], duplicates: [], brokenLinks: [] });
 });
 
-test('a broken ~/.agents/skills/superpowers link is warned', (t) => {
+test('a broken ~/.agents/skills/superpowers link is warned', { skip: !SYMLINKS }, (t) => {
   const home = makeHome(t);
   const broken = path.join(home, '.agents/skills/superpowers');
   fs.symlinkSync(path.join(home, '.agents/vendor/missing'), broken, 'dir');
@@ -121,7 +121,7 @@ test('a flowkit skill with a foreign copy in another root is skipped as duplicat
   writeTree(root, { '.claude/skills/demo-skill/SKILL.md': 'foreign' });
   const foreign = path.join(root, '.claude/skills/demo-skill');
   const { results } = runSync({
-    sourceRoot, root, home, scope: 'project', targets: ['cursor'], mode: 'symlink',
+    sourceRoot, root, home, scope: 'project', targets: ['cursor'], mode: 'copy',
   });
   const item = results.find((r) => r.dest === '.agents/skills/demo-skill');
   assert.deepEqual([item.status, item.reason], ['duplicate', `cursor already reads ${foreign}`]);
@@ -136,7 +136,7 @@ test('sync prints duplicate as skipped and writes nothing for it', async (t) => 
   const home = makeHome(t);
   writeTree(root, { '.claude/skills/demo-skill/SKILL.md': 'foreign' });
   let stdout = '';
-  const code = await main(['sync', '--targets', 'cursor', '--source', sourceRoot], {
+  const code = await main(['sync', '--copy', '--targets', 'cursor', '--source', sourceRoot], {
     cwd: root, home, stdout: (s) => { stdout += s; }, stderr: () => {},
   });
   assert.equal(code, 0);
@@ -148,7 +148,7 @@ test('sync warns about missing superpowers; doctor fails and --no-deps ignores i
   const root = tmpDir(t);
   const home = tmpDir(t);
   const message = 'missing superpowers skill brainstorming; run flowkit sync --with-deps (pinned v7.1.0) or clone https://github.com/obra/superpowers.git at v7.1.0';
-  const options = { sourceRoot, root, home, scope: 'project', targets: ['dsh'], mode: 'symlink' };
+  const options = { sourceRoot, root, home, scope: 'project', targets: ['dsh'], mode: 'copy' };
   assert.deepEqual(runSync(options).warnings, [message]);
 
   const strict = runDoctor(options);
@@ -158,6 +158,7 @@ test('sync warns about missing superpowers; doctor fails and --no-deps ignores i
     [['error', 'dependency-missing', message]],
   );
 
+  writeTree(root, { '.flowkit/config.json': '{"version":1,"mode":"copy"}\n' });
   let stdout = '';
   const code = await main(
     ['doctor', '--targets', 'dsh', '--source', sourceRoot, '--json', '--no-deps'],

@@ -8,7 +8,7 @@ import { runUnlink } from '../src/engine/unlink.mjs';
 import { runDoctor } from '../src/engine/doctor.mjs';
 import { loadState } from '../src/state.mjs';
 import { IMPORT_LINE, claudeRulesOp, hasImport } from '../src/rules/imports.mjs';
-import { makeHome, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
+import { SYMLINKS, makeHome, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
 
 const RULES_BLOCK = '<!-- flowkit:start -->\n# Test rules\n<!-- flowkit:end -->';
 let planAgentsBlock = false;
@@ -46,7 +46,7 @@ function setup(t) {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
   const home = makeHome(t);
-  const opts = { sourceRoot, root, home, scope: 'project', targets: ['line-test'], mode: 'symlink' };
+  const opts = { sourceRoot, root, home, scope: 'project', targets: ['line-test'], mode: 'copy' };
   return { sourceRoot, root, opts, sync: (extra = {}) => runSync({ ...opts, ...extra }) };
 }
 
@@ -131,7 +131,7 @@ test('line: a second sync is idempotent', (t) => {
   assert.deepEqual(loadState(root), stateBefore);
 });
 
-test('line: a symlinked CLAUDE.md is edited and restored through the link', (t) => {
+test('line: a symlinked CLAUDE.md is edited and restored through the link', { skip: !SYMLINKS }, (t) => {
   const { root, sync } = setup(t);
   writeTree(root, { 'shared/RULES.md': '# Shared\n' });
   fs.symlinkSync('shared/RULES.md', path.join(root, 'CLAUDE.md'));

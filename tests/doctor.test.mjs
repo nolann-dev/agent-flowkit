@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runSync } from '../src/engine/sync.mjs';
 import { runDoctor } from '../src/engine/doctor.mjs';
-import { makeHome, makeRepo, tmpDir, withManifest, writeTree } from './helpers.mjs';
+import { SYMLINKS, makeHome, makeRepo, tmpDir, withManifest, writeTree } from './helpers.mjs';
 
 function setup(t) {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
   const home = makeHome(t);
-  const opts = { sourceRoot, root, home, scope: 'project', targets: 'all', mode: 'symlink' };
+  const opts = { sourceRoot, root, home, scope: 'project', targets: 'all', mode: 'copy' };
   return { sourceRoot, root, opts };
 }
 
@@ -29,20 +29,29 @@ test('reports items that are not installed', (t) => {
   assert.ok(codes(r).includes('error not-installed AGENTS.md'));
 });
 
-test('reports broken links, modified blocks, and outdated items', (t) => {
+test('reports broken links', { skip: !SYMLINKS }, (t) => {
   const { sourceRoot, root, opts } = setup(t);
-  runSync(opts);
+  const symlinkOpts = { ...opts, mode: 'symlink' };
+  runSync(symlinkOpts);
   fs.rmSync(path.join(sourceRoot, 'skills/other-skill'), { recursive: true });
   writeTree(sourceRoot, withManifest({ 'rules/10-extra.md': '# Extra\n\nNew text.\n' }, (m) => {
     delete m.skills['other-skill'];
     m.skills['demo-skill'].uses.skills = [];
   }));
-  const r1 = runDoctor({ ...opts, targets: null });
+  const r1 = runDoctor({ ...symlinkOpts, targets: null });
   assert.deepEqual(codes(r1), [
     'error broken-link .agents/skills/other-skill',
     'error broken-link .agent/skills/other-skill',
     'error broken-link .claude/skills/other-skill',
   ]);
+});
+
+test('reports modified blocks and outdated items', (t) => {
+  const { sourceRoot, root, opts } = setup(t);
+  runSync(opts);
+  writeTree(sourceRoot, withManifest({ 'rules/10-extra.md': '# Extra\n\nNew text.\n' }, (m) => {
+    m.skills['demo-skill'].uses.skills = [];
+  }));
   const r2 = runDoctor(opts);
   assert.ok(codes(r2).includes('warn outdated AGENTS.md'));
   const agents = path.join(root, 'AGENTS.md');

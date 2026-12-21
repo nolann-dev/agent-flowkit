@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { byName } from '../src/fsutil.mjs';
 
+export const SYMLINKS = process.platform !== 'win32';
+
 export function issueMessages(r) {
   return r.issues.map((i) => `${i.file}: ${i.field}: ${i.message}`);
 }

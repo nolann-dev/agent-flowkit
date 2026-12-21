@@ -196,7 +196,7 @@ test('config overlays resolve relative to the project root through the CLI', asy
     'skills/team-skill/SKILL.md': overlaySkill('team-skill', '# Team skill'),
   });
   writeTree(project, {
-    '.flowkit/config.json': `${JSON.stringify({ version: 1, targets: ['dsh'], overlays: ['team'] }, null, 2)}\n`,
+    '.flowkit/config.json': `${JSON.stringify({ version: 1, targets: ['dsh'], mode: 'copy', overlays: ['team'] }, null, 2)}\n`,
   });
   const r = await run(['sync', '--source', source, '--project', project], { cwd: other });
   assert.equal(r.code, 0, r.stderr);
@@ -219,7 +219,7 @@ test('sync and unlink with an overlay are byte-identical', async (t) => {
     'flowkit.overlay.json': JSON.stringify({ skills: { 'team-skill': { uses: { skills: ['demo-skill'] } } } }),
   });
   writeTree(project, {
-    '.flowkit/config.json': `${JSON.stringify({ version: 1, targets: 'all', overlays: ['team'] }, null, 2)}\n`,
+    '.flowkit/config.json': `${JSON.stringify({ version: 1, targets: 'all', mode: 'copy', overlays: ['team'] }, null, 2)}\n`,
   });
   const before = snapshot(project);
   const sync = await run(['sync', '--source', source], { cwd: project });

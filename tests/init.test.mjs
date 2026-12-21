@@ -8,7 +8,7 @@ import { ADAPTERS } from '../src/adapters/index.mjs';
 import { loadRepo } from '../src/repo.mjs';
 import { preparePlan } from '../src/engine/sync.mjs';
 import { runWizard } from '../src/init/wizard.mjs';
-import { makeHome, makeRepo, snapshot, tmpDir, withManifest, writeTree } from './helpers.mjs';
+import { SYMLINKS, makeHome, makeRepo, snapshot, tmpDir, withManifest, writeTree } from './helpers.mjs';
 
 /** Scripted question interface. Every call is recorded; unused answers are an error. */
 function scriptedAsk({ choose = [], confirm = [], toggle = [] } = {}) {
@@ -476,7 +476,7 @@ test('init cancel writes nothing and reports that nothing changed', async (t) =>
   assert.equal(fs.existsSync(path.join(project, '.claude/agents/demo-agent.md')), false);
 });
 
-test('init end to end writes config, installs, and unlink restores the tree', async (t) => {
+test('init end to end writes config, installs, and unlink restores the tree', { skip: !SYMLINKS }, async (t) => {
   const source = makeRepo(t);
   const home = makeHome(t, ['brainstorming']);
   const project = tmpDir(t);
@@ -544,7 +544,7 @@ function makeSuperpowersRemote(t, names) {
   return { url: `file://${bare}` };
 }
 
-test('init passes the accepted superpowers offer and io.runGit into sync', async (t) => {
+test('init passes the accepted superpowers offer and io.runGit into sync', { skip: !SYMLINKS }, async (t) => {
   const remote = makeSuperpowersRemote(t, ['brainstorming', 'writing-plans']);
   const source = makeRepo(t, withManifest({}, (manifest) => {
     manifest.superpowers.repo = remote.url;

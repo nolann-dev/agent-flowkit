@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runSync } from '../src/engine/sync.mjs';
 import { runUnlink } from '../src/engine/unlink.mjs';
-import { makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
+import { SYMLINKS, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
 
 for (const mode of ['symlink', 'copy']) {
-  test(`${mode}: unlink restores an empty project byte-for-byte`, (t) => {
+  test(`${mode}: unlink restores an empty project byte-for-byte`, { skip: mode === 'symlink' && !SYMLINKS }, (t) => {
     const sourceRoot = makeRepo(t);
     const root = tmpDir(t);
     runSync({ sourceRoot, root, scope: 'project', targets: 'all', mode });
@@ -15,7 +15,7 @@ for (const mode of ['symlink', 'copy']) {
     assert.deepEqual(snapshot(root), {});
   });
 
-  test(`${mode}: unlink restores pre-existing user files byte-for-byte`, (t) => {
+  test(`${mode}: unlink restores pre-existing user files byte-for-byte`, { skip: mode === 'symlink' && !SYMLINKS }, (t) => {
     const sourceRoot = makeRepo(t);
     const root = tmpDir(t);
     writeTree(root, {
@@ -50,7 +50,7 @@ test('unlink keeps and reports user-modified items, and is idempotent', (t) => {
 test('unlink leaves an edited rules block in place', (t) => {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
-  runSync({ sourceRoot, root, scope: 'project', targets: ['dsh'], mode: 'symlink' });
+  runSync({ sourceRoot, root, scope: 'project', targets: ['dsh'], mode: 'copy' });
   const file = path.join(root, 'AGENTS.md');
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('Delegate politely.', 'Edited.'));
   const results = runUnlink({ root });
@@ -58,7 +58,7 @@ test('unlink leaves an edited rules block in place', (t) => {
   assert.match(fs.readFileSync(file, 'utf8'), /Edited\./);
 });
 
-test('a symlinked AGENTS.md keeps its link; the block goes into the link target', (t) => {
+test('a symlinked AGENTS.md keeps its link; the block goes into the link target', { skip: !SYMLINKS }, (t) => {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
   writeTree(root, { 'shared/RULES.md': '# Shared\n' });

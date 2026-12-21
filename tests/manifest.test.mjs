@@ -89,6 +89,9 @@ test('a new skill plus its entry validates and installs', (t) => {
   assert.deepEqual(repo.issues, []);
   assert.deepEqual(repo.manifest?.skills.new, {});
   const root = tmpDir(t);
-  runSync({ sourceRoot, root, scope: 'project', targets: 'all', mode: 'symlink' });
-  assert.equal(fs.readlinkSync(path.join(root, '.agents/skills/new')), path.join(sourceRoot, 'skills/new'));
+  runSync({ sourceRoot, root, scope: 'project', targets: 'all', mode: 'copy' });
+  assert.equal(
+    fs.readFileSync(path.join(root, '.agents/skills/new/SKILL.md'), 'utf8'),
+    extra['skills/new/SKILL.md'],
+  );
 });

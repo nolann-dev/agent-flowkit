@@ -4,19 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runSync } from '../src/engine/sync.mjs';
 import { loadState } from '../src/state.mjs';
-import { makeHome, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
+import { SYMLINKS, makeHome, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
 
 function setup(t) {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
   const home = makeHome(t);
-  const sync = (extra = {}) => runSync({ sourceRoot, root, home, scope: 'project', targets: 'all', mode: 'symlink', ...extra });
+  const sync = (extra = {}) => runSync({ sourceRoot, root, home, scope: 'project', targets: 'all', mode: 'copy', ...extra });
   return { sourceRoot, root, sync };
 }
 
-test('fresh project sync links skills and agents and writes the rules block', (t) => {
+test('fresh project sync links skills and agents and writes the rules block', { skip: !SYMLINKS }, (t) => {
   const { sourceRoot, root, sync } = setup(t);
-  const { results, notes } = sync();
+  const { results, notes } = sync({ mode: 'symlink' });
   assert.ok(results.every((r) => r.status === 'create'));
   assert.equal(fs.readlinkSync(path.join(root, '.agents/skills/demo-skill')), path.join(sourceRoot, 'skills/demo-skill'));
   const agentFile = path.join(root, '.agent/agents/demo-agent.md');
@@ -95,7 +95,7 @@ test('copy mode copies, updates from source, and never overwrites user edits', (
   assert.equal(fs.readFileSync(copied, 'utf8'), 'user edit');
 });
 
-test('switching from copy to symlink mode replaces untouched copies with links', (t) => {
+test('switching from copy to symlink mode replaces untouched copies with links', { skip: !SYMLINKS }, (t) => {
   const { root, sync } = setup(t);
   sync({ mode: 'copy' });
   sync({ mode: 'symlink' });
@@ -106,7 +106,7 @@ test('invalid assets abort before writing', (t) => {
   const sourceRoot = makeRepo(t, { 'agents/bad.md': '---\nname: bad\n---\nbody\n' });
   const root = tmpDir(t);
   assert.throws(
-    () => runSync({ sourceRoot, root, scope: 'project', targets: 'all', mode: 'symlink' }),
+    () => runSync({ sourceRoot, root, scope: 'project', targets: 'all', mode: 'copy' }),
     /validation failed:\n {2}agents\/bad\.md: description/,
   );
   assert.deepEqual(snapshot(root), {});
@@ -123,19 +123,19 @@ test('agent source changes update the pilot-board copy; user edits are kept', (t
   assert.equal(sync().results.find((r) => r.dest === '.agent/agents/demo-agent.md').status, 'modified');
 });
 
-test('dests aliased through a symlinked parent are written once (pilot-board layout)', (t) => {
+test('dests aliased through a symlinked parent are written once (pilot-board layout)', { skip: !SYMLINKS }, (t) => {
   const { root, sync } = setup(t);
   fs.mkdirSync(path.join(root, '.agent/skills'), { recursive: true });
   fs.mkdirSync(path.join(root, '.agents'));
   fs.symlinkSync('../.agent/skills', path.join(root, '.agents/skills'), 'dir');
-  const { results } = sync();
+  const { results } = sync({ mode: 'symlink' });
   const item = results.find((r) => r.dest === '.agent/skills/demo-skill');
   assert.deepEqual([item.status, item.reason], ['shared', 'same location as .agents/skills/demo-skill']);
   assert.ok(fs.lstatSync(path.join(root, '.agent/skills/demo-skill')).isSymbolicLink());
-  assert.ok(sync().results.every((r) => r.status === 'unchanged' || r.status === 'shared'));
+  assert.ok(sync({ mode: 'symlink' }).results.every((r) => r.status === 'unchanged' || r.status === 'shared'));
 });
 
-test('global scope writes under the given home and rejects project-only targets', (t) => {
+test('global scope writes under the given home and rejects project-only targets', { skip: !SYMLINKS }, (t) => {
   const sourceRoot = makeRepo(t);
   const home = tmpDir(t);
   runSync({ sourceRoot, root: home, scope: 'global', targets: 'all', mode: 'symlink' });

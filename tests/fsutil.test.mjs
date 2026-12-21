@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hashPath, sha256, writeFileAtomic, copyDir, linkPointsTo, lstatOrNull, writeTarget } from '../src/fsutil.mjs';
-import { tmpDir, writeTree } from './helpers.mjs';
+import { SYMLINKS, tmpDir, writeTree } from './helpers.mjs';
 
 test('hashPath hashes files by content', (t) => {
   const dir = tmpDir(t);
@@ -34,7 +34,7 @@ test('copyDir copies a tree with identical hash', (t) => {
   assert.equal(hashPath(path.join(dir, 'dest')), hashPath(path.join(dir, 'src')));
 });
 
-test('linkPointsTo and lstatOrNull', (t) => {
+test('linkPointsTo and lstatOrNull', { skip: !SYMLINKS }, (t) => {
   const dir = tmpDir(t);
   writeTree(dir, { 'target/a.md': 'a' });
   fs.symlinkSync(path.join(dir, 'target'), path.join(dir, 'link'), 'dir');
@@ -44,7 +44,7 @@ test('linkPointsTo and lstatOrNull', (t) => {
   assert.equal(lstatOrNull(path.join(dir, 'link')).isSymbolicLink(), true);
 });
 
-test('writeTarget follows a symlink to an existing file, otherwise returns the path', (t) => {
+test('writeTarget follows a symlink to an existing file, otherwise returns the path', { skip: !SYMLINKS }, (t) => {
   const dir = tmpDir(t);
   writeTree(dir, { 'shared/RULES.md': 'x' });
   fs.symlinkSync(path.join(dir, 'shared/RULES.md'), path.join(dir, 'AGENTS.md'));

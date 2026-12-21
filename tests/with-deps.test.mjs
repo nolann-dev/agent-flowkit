@@ -10,7 +10,7 @@ import { runSync } from '../src/engine/sync.mjs';
 import { runUnlink } from '../src/engine/unlink.mjs';
 import { runDoctor } from '../src/engine/doctor.mjs';
 import { loadState } from '../src/state.mjs';
-import { makeHome, makeRepo, snapshot, tmpDir, withManifest, writeTree } from './helpers.mjs';
+import { SYMLINKS, makeHome, makeRepo, snapshot, tmpDir, withManifest, writeTree } from './helpers.mjs';
 
 const GIT_CONFIG = [
   '-c', 'init.defaultBranch=main',
@@ -119,7 +119,7 @@ test('ensureSuperpowers reuses every missing skill from a standard root without 
   );
 });
 
-test('fresh sync --with-deps clones the pinned tag and links missing skills for every target', (t) => {
+test('fresh sync --with-deps clones the pinned tag and links missing skills for every target', { skip: !SYMLINKS }, (t) => {
   const fixture = makeFixture(t);
   const spy = gitSpy();
   const vendorDir = path.join(fixture.home, '.agents/vendor/obra-superpowers');
@@ -154,7 +154,7 @@ test('fresh sync --with-deps clones the pinned tag and links missing skills for 
   assert.equal(doctor.checks.some((c) => c.code === 'dependency-missing'), false);
 });
 
-test('re-running sync --with-deps is a no-op', (t) => {
+test('re-running sync --with-deps is a no-op', { skip: !SYMLINKS }, (t) => {
   const fixture = makeFixture(t);
   const spy = gitSpy();
   const options = syncOptions(fixture, { runGit: spy.runGit });
@@ -169,7 +169,7 @@ test('re-running sync --with-deps is a no-op', (t) => {
   assert.ok(spy.calls.some((args) => args.includes('checkout')));
 });
 
-test('an existing install in ~/.agents/skills is reused without running git', (t) => {
+test('an existing install in ~/.agents/skills is reused without running git', { skip: !SYMLINKS }, (t) => {
   const fixture = makeFixture(t, { homeNames: ['brainstorming', 'writing-plans'] });
   const calls = [];
   const runGit = (args) => {
@@ -193,7 +193,7 @@ test('an existing install in ~/.agents/skills is reused without running git', (t
   assert.deepEqual(calls, []);
 });
 
-test('standard installs split across ~/.agents and ~/.claude are reused per skill', (t) => {
+test('standard installs split across ~/.agents and ~/.claude are reused per skill', { skip: !SYMLINKS }, (t) => {
   const fixture = makeFixture(t);
   const home = tmpDir(t);
   writeTree(home, {
@@ -228,7 +228,7 @@ test('dry run with --with-deps never runs git, creates the vendor directory, or 
     throw new Error(`git must not run: ${args.join(' ')}`);
   };
 
-  const { results } = runSync(syncOptions(fixture, { dryRun: true, runGit }));
+  const { results } = runSync(syncOptions(fixture, { mode: 'copy', dryRun: true, runGit }));
   assert.deepEqual(calls, []);
   assert.equal(fs.existsSync(vendorDir), false);
   assert.deepEqual(snapshot(fixture.root), {});
@@ -241,7 +241,7 @@ test('dry run with --with-deps never runs git, creates the vendor directory, or 
   }
 });
 
-test('plain sync preserves dependency links while required and doctor accepts them; deselection removes them', (t) => {
+test('plain sync preserves dependency links while required and doctor accepts them; deselection removes them', { skip: !SYMLINKS }, (t) => {
   const fixture = makeFixture(t);
   runSync(syncOptions(fixture, { runGit: gitSpy().runGit }));
   const state = loadState(fixture.root);
@@ -276,7 +276,7 @@ test('plain sync preserves dependency links while required and doctor accepts th
   assert.equal(loadState(fixture.root).entries.some((e) => e.dependency === true), false);
 });
 
-test('dependency links are removed when their target adapter is no longer selected', (t) => {
+test('dependency links are removed when their target adapter is no longer selected', { skip: !SYMLINKS }, (t) => {
   const fixture = makeFixture(t);
   const plain = {
     sourceRoot: fixture.sourceRoot, root: fixture.root, home: fixture.home,
@@ -296,6 +296,7 @@ test('a non-git vendor directory is refused with its path and nothing is written
   const calls = [];
   assert.throws(
     () => runSync(syncOptions(fixture, {
+      mode: 'copy',
       runGit: (args) => { calls.push(args); throw new Error('git must not run'); },
     })),
     (error) => error.name === 'FlowkitError'
@@ -315,7 +316,7 @@ test('a vendor checkout with a different remote is refused with its path', (t) =
   git(['remote', 'add', 'origin', 'https://example.invalid/other.git'], { cwd: vendorDir });
   const spy = gitSpy();
   assert.throws(
-    () => runSync(syncOptions(fixture, { runGit: spy.runGit })),
+    () => runSync(syncOptions(fixture, { mode: 'copy', runGit: spy.runGit })),
     (error) => error.name === 'FlowkitError'
       && error.message.includes(vendorDir)
       && error.message.includes('https://example.invalid/other.git'),
@@ -324,10 +325,10 @@ test('a vendor checkout with a different remote is refused with its path', (t) =
   assert.deepEqual(snapshot(fixture.root), {});
 });
 
-test('unlink removes dependency links and leaves the vendor checkout intact', (t) => {
+test('unlink removes dependency items and leaves the vendor checkout intact', (t) => {
   const fixture = makeFixture(t);
   const vendorDir = path.join(fixture.home, '.agents/vendor/obra-superpowers');
-  runSync(syncOptions(fixture, { runGit: gitSpy().runGit }));
+  runSync(syncOptions(fixture, { mode: 'copy', runGit: gitSpy().runGit }));
 
   const results = runUnlink({ root: fixture.root });
   assert.ok(results.some((r) => r.dest === '.agents/skills/brainstorming' && r.outcome === 'removed'));
@@ -344,7 +345,7 @@ test('unlink removes dependency links and leaves the vendor checkout intact', (t
   assert.deepEqual(loadState(fixture.root).entries, []);
 });
 
-test('the sync CLI accepts --with-deps', async (t) => {
+test('the sync CLI accepts --with-deps', { skip: !SYMLINKS }, async (t) => {
   const fixture = makeFixture(t, { required: ['brainstorming'] });
   let help = '';
   await main(['--help'], { stdout: (s) => { help += s; }, stderr: () => {} });
