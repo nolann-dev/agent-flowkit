@@ -27,12 +27,31 @@ export function listFiles(dir) {
   return out.sort(byName);
 }
 
-/** Content hash of a file, or of a directory tree (relative paths + contents). */
+/** Every entry under dir: kind, relative POSIX path, and symlink target; sorted deterministically. */
+function treeEntries(dir) {
+  const out = [];
+  const walk = (rel) => {
+    for (const entry of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+      const r = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isSymbolicLink()) out.push({ type: 'l', rel: r, link: fs.readlinkSync(path.join(dir, r)) });
+      else if (entry.isDirectory()) {
+        out.push({ type: 'd', rel: r });
+        walk(r);
+      } else if (entry.isFile()) out.push({ type: 'f', rel: r });
+    }
+  };
+  walk('');
+  return out.sort((a, b) => byName(a.rel, b.rel));
+}
+
+/** Content hash of a file, or of a directory tree (every entry's path, symlink target, content). */
 export function hashPath(p) {
   if (fs.statSync(p).isFile()) return sha256(fs.readFileSync(p));
   const h = createHash('sha256');
-  for (const rel of listFiles(p)) {
-    h.update(rel).update('\0').update(fs.readFileSync(path.join(p, rel))).update('\0');
+  for (const entry of treeEntries(p)) {
+    if (entry.type === 'd') h.update(`d:${entry.rel}`).update('\0');
+    else if (entry.type === 'l') h.update(`l:${entry.rel}->${entry.link}`).update('\0');
+    else h.update(`f:${entry.rel}`).update('\0').update(fs.readFileSync(path.join(p, entry.rel))).update('\0');
   }
   return h.digest('hex');
 }

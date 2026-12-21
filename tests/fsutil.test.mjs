@@ -20,6 +20,22 @@ test('hashPath of a directory is stable and changes when a file changes', (t) =>
   assert.notEqual(hashPath(path.join(dir, 'd')), first);
 });
 
+test('hashPath of a directory changes when an empty directory is added', (t) => {
+  const dir = tmpDir(t);
+  writeTree(dir, { 'd/x.md': 'x' });
+  const first = hashPath(path.join(dir, 'd'));
+  fs.mkdirSync(path.join(dir, 'd/empty'));
+  assert.notEqual(hashPath(path.join(dir, 'd')), first);
+});
+
+test('hashPath of a directory changes when a symlink is added', { skip: !SYMLINKS }, (t) => {
+  const dir = tmpDir(t);
+  writeTree(dir, { 'd/x.md': 'x', 'target.md': 'target' });
+  const first = hashPath(path.join(dir, 'd'));
+  fs.symlinkSync('../target.md', path.join(dir, 'd/link.md'));
+  assert.notEqual(hashPath(path.join(dir, 'd')), first);
+});
+
 test('writeFileAtomic writes content and leaves no temp file', (t) => {
   const dir = tmpDir(t);
   writeFileAtomic(path.join(dir, 'f.json'), '{}\n');

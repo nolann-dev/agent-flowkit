@@ -70,3 +70,17 @@ test('a symlinked AGENTS.md keeps its link; the block goes into the link target'
   runUnlink({ root });
   assert.deepEqual(snapshot(root), before);
 });
+
+test('a copy-mode skill with a user-added empty directory is modified and unlink keeps it', (t) => {
+  const sourceRoot = makeRepo(t);
+  const root = tmpDir(t);
+  const options = { sourceRoot, root, scope: 'project', targets: ['dsh'], mode: 'copy' };
+  runSync(options);
+  const empty = path.join(root, '.agents/skills/demo-skill/empty');
+  fs.mkdirSync(empty);
+  const { results } = runSync(options);
+  assert.equal(results.find((r) => r.dest === '.agents/skills/demo-skill').status, 'modified');
+  const unlinked = runUnlink({ root });
+  assert.equal(unlinked.find((r) => r.dest === '.agents/skills/demo-skill').outcome, 'modified');
+  assert.equal(fs.existsSync(empty), true);
+});
