@@ -34,7 +34,7 @@ export function validateSelect(select) {
   if (select === null || typeof select !== 'object' || Array.isArray(select)) return ['select must be an object'];
   const problems = [];
   for (const [kind, selector] of Object.entries(select)) {
-    if (!(kind in KINDS)) problems.push(`select.${kind}: unknown kind (expected ${Object.keys(KINDS).join(', ')})`);
+    if (!Object.hasOwn(KINDS, kind)) problems.push(`select.${kind}: unknown kind (expected ${Object.keys(KINDS).join(', ')})`);
     else {
       const problem = selectorProblem(selector);
       if (problem) problems.push(`select.${kind}: ${problem}`);
@@ -45,11 +45,13 @@ export function validateSelect(select) {
 
 /** Parse --skills/--agents/--rules: all | none | a,b | -a,-b. Throws a usage FlowkitError. */
 export function parseSelectFlag(kind, value) {
+  value = value.trim();
   if (value === 'all') return true;
   if (value === 'none') return false;
   const parts = value.split(',').map((s) => s.trim()).filter(Boolean);
   if (parts.length === 0) throw new FlowkitError(`--${kind} needs all, none, or a comma list of names`, 2);
   const excluded = parts.filter((p) => p.startsWith('-'));
+  if (excluded.includes('-')) throw new FlowkitError(`--${kind} has an empty name`, 2);
   if (excluded.length > 0 && excluded.length < parts.length) {
     throw new FlowkitError(`--${kind} cannot mix included and -excluded names`, 2);
   }

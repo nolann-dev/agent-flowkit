@@ -46,15 +46,27 @@ test('unknown names warn from config and fail from flags', (t) => {
 });
 
 test('parseSelectFlag forms', () => {
+  assert.equal(parseSelectFlag('skills', ' all '), true);
+  assert.equal(parseSelectFlag('skills', ' none '), false);
   assert.equal(parseSelectFlag('skills', 'all'), true);
   assert.equal(parseSelectFlag('skills', 'none'), false);
   assert.deepEqual(parseSelectFlag('skills', 'a, b'), { include: ['a', 'b'] });
   assert.deepEqual(parseSelectFlag('skills', '-a,-b'), { exclude: ['a', 'b'] });
-  assert.throws(() => parseSelectFlag('skills', 'a,-b'), /cannot mix/);
-  assert.throws(() => parseSelectFlag('rules', ' , '), /needs all, none/);
 });
 
+for (const [kind, value, message] of [
+  ['skills', 'a,-b', /cannot mix/],
+  ['rules', ' , ', /needs all, none/],
+  ['agents', '-', '--agents has an empty name'],
+  ['rules', '-a,-  ', '--rules has an empty name'],
+]) {
+  test(`parseSelectFlag reports a usage error for --${kind}=${value}`, () => {
+    assert.throws(() => parseSelectFlag(kind, value), { name: 'FlowkitError', exitCode: 2, message });
+  });
+}
+
 test('validateSelect reports malformed selectors', () => {
+  assert.deepEqual(validateSelect({ toString: true }), ['select.toString: unknown kind (expected skills, agents, rules)']);
   assert.deepEqual(validateSelect(undefined), []);
   assert.deepEqual(validateSelect({ skills: true, agents: { include: ['x'] }, rules: { exclude: [] } }), []);
   assert.deepEqual(validateSelect({ plugins: true }), ['select.plugins: unknown kind (expected skills, agents, rules)']);
