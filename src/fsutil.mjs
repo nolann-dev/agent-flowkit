@@ -53,6 +53,15 @@ export function writeFileAtomic(file, content) {
   fs.renameSync(tmp, file);
 }
 
+/**
+ * Path to write when updating a file in place: a symlink to an existing file resolves to
+ * its target, so the user's link survives (rename would replace the link with a file).
+ */
+export function writeTarget(p) {
+  const st = lstatOrNull(p);
+  return st?.isSymbolicLink() && fs.existsSync(p) ? fs.realpathSync(p) : p;
+}
+
 export function copyDir(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
   for (const rel of listFiles(src)) {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { hashPath, sha256, writeFileAtomic, copyDir, linkPointsTo, lstatOrNull } from '../src/fsutil.mjs';
+import { hashPath, sha256, writeFileAtomic, copyDir, linkPointsTo, lstatOrNull, writeTarget } from '../src/fsutil.mjs';
 import { tmpDir, writeTree } from './helpers.mjs';
 
 test('hashPath hashes files by content', (t) => {
@@ -42,4 +42,14 @@ test('linkPointsTo and lstatOrNull', (t) => {
   assert.equal(linkPointsTo(path.join(dir, 'link'), path.join(dir, 'other')), false);
   assert.equal(lstatOrNull(path.join(dir, 'missing')), null);
   assert.equal(lstatOrNull(path.join(dir, 'link')).isSymbolicLink(), true);
+});
+
+test('writeTarget follows a symlink to an existing file, otherwise returns the path', (t) => {
+  const dir = tmpDir(t);
+  writeTree(dir, { 'shared/RULES.md': 'x' });
+  fs.symlinkSync(path.join(dir, 'shared/RULES.md'), path.join(dir, 'AGENTS.md'));
+  fs.symlinkSync(path.join(dir, 'missing.md'), path.join(dir, 'dangling.md'));
+  assert.equal(writeTarget(path.join(dir, 'AGENTS.md')), path.join(dir, 'shared/RULES.md'));
+  assert.equal(writeTarget(path.join(dir, 'dangling.md')), path.join(dir, 'dangling.md'));
+  assert.equal(writeTarget(path.join(dir, 'plain.md')), path.join(dir, 'plain.md'));
 });
