@@ -49,6 +49,13 @@ test('removeImportLine removes the last exact line and ignores fenced lines', ()
   assert.equal(removeImportLine(`${IMPORT_LINE}\r\n`, ''), '');
 });
 
+test('removeImportLine ignores import lines inside inline code spans', () => {
+  assert.equal(
+    removeImportLine('@AGENTS.md\nUse `\n@AGENTS.md\n` here\n', ''),
+    'Use `\n@AGENTS.md\n` here\n',
+  );
+});
+
 test('claudeRulesOp chooses the Claude target wiring', () => {
   const rulesBlock = '<!-- flowkit:start -->\nrules\n<!-- flowkit:end -->';
   assert.deepEqual(

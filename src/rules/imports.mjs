@@ -22,15 +22,19 @@ function inlineCodeOpen(open, line) {
 }
 
 /**
- * True when a line, trimmed, is exactly @AGENTS.md or @./AGENTS.md,
- * outside code fences and not inside an inline code span.
+ * Spans of real import lines outside code fences and inline code.
+ * start/end are character offsets of the line content without its line ending.
  */
-export function hasImport(text) {
+export function importLineSpans(text) {
+  const spans = [];
   const lines = text.split('\n');
   let fence = null;
   let open = 0;
+  let offset = 0;
   for (const raw of lines) {
     const line = raw.replace(/\r$/, '');
+    const lineStart = offset;
+    offset += raw.length + 1;
     fence = nextFence(fence, line);
     if (fence) {
       open = 0;
@@ -40,10 +44,20 @@ export function hasImport(text) {
       open = 0;
       continue;
     }
-    if (open === 0 && IMPORT_LINES.has(line.trim())) return true;
+    if (open === 0 && IMPORT_LINES.has(line.trim())) {
+      spans.push({ start: lineStart, end: lineStart + line.length });
+    }
     open = inlineCodeOpen(open, line);
   }
-  return false;
+  return spans;
+}
+
+/**
+ * True when a line, trimmed, is exactly @AGENTS.md or @./AGENTS.md,
+ * outside code fences and not inside an inline code span.
+ */
+export function hasImport(text) {
+  return importLineSpans(text).length > 0;
 }
 
 /** Append the import line with the same separator rules as upsertBlock. */
@@ -53,22 +67,11 @@ export function addImportLine(text) {
   return { text: `${text}${sep}${IMPORT_LINE}\n`, sep };
 }
 
-/** Remove the last exact @AGENTS.md line outside fences, plus its newline and separator. */
+/** Remove the last real import line, plus its newline and separator. */
 export function removeImportLine(text, sep) {
-  const lines = text.split('\n');
-  let fence = null;
-  let offset = 0;
-  let target = null;
-  for (const raw of lines) {
-    const line = raw.replace(/\r$/, '');
-    const lineStart = offset;
-    offset += raw.length + 1;
-    fence = nextFence(fence, line);
-    if (fence) continue;
-    if (line === IMPORT_LINE) target = { start: lineStart, end: lineStart + line.length };
-  }
-  if (!target) return text;
-  let { start, end } = target;
+  const spans = importLineSpans(text);
+  if (spans.length === 0) return text;
+  let { start, end } = spans[spans.length - 1];
   if (text.startsWith('\r\n', end)) end += 2;
   else if (text[end] === '\n') end += 1;
   if (sep && text.slice(start - sep.length, start) === sep) start -= sep.length;
