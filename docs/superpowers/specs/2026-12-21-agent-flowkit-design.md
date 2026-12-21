@@ -1,0 +1,310 @@
+# agent-flowkit — Design
+
+- **Date:** 2026-12-21
+- **Status:** Design approved in brainstorming; this document is the spec awaiting review.
+- **Repository:** `agent-flowkit` (new public repository at `Documents/03.CODE/agentic/agent-flowkit`)
+- **License:** MIT
+
+## 1. Summary
+
+`agent-flowkit` is a public, open-source toolkit of agent **skills**, **subagents**, and **rules** that helps an AI coding agent pick the right workflow for a task and follow it. It installs into DeepSeek Harness (DSH), the `dsh-pilot-board` bundle, Claude Code, and other harnesses that read Agent Skills or `AGENTS.md`.
+
+The toolkit is built **on top of `obra/superpowers`**: the core disciplines (brainstorming, planning, TDD, debugging, review, verification) come from superpowers. Flowkit adds a workflow **router**, six workflow circles, subagents, and rules that make those disciplines fit different sizes of work — from a one-line hotfix to a milestone-driven feature. It does not vendor superpowers; it declares superpowers as a peer skill dependency, installs it on request, and reports it clearly when missing.
+
+The repository has two layers:
+
+1. **Canonical assets at the repo root** — `skills/`, `agents/`, `rules/` — in portable, open formats.
+2. **A zero-runtime-dependency Node CLI** (`npx agent-flowkit`) that validates assets and links or copies them into each harness's expected paths.
+
+Thin native manifests and a DSH bundle make the same assets installable through normal plugin channels without the CLI, and `npx skills add <owner>/agent-flowkit` can install the skills directly.
+
+## 2. Goals and non-goals
+
+### Goals
+
+- One source of truth for skills, agents, and rules; per-harness glue is generated or linked.
+- A task of any size gets an appropriate workflow instead of the same heavy process every time.
+- Honest about human effort: full features are gated at decision points; small work is not interrupted.
+- First-class on DSH, `dsh-pilot-board`, and Claude Code; works on Codex, Cursor, Gemini CLI, and OpenCode through shared open formats.
+- Safe, idempotent, reversible installation that never clobbers a user's own files.
+- Simple for new users: one command to detect harnesses, sync, and verify.
+
+### Non-goals for v1
+
+- No GUI, web app, MCP server, or runtime hooks.
+- No vendoring, forking, or redistribution of `obra/superpowers` content in this repository.
+- No task orchestration engine or hosted service; the host harness's own subagents and the pilot board own execution.
+- No automatic modification of a project's source code, tests, or git history during installation.
+- No lock-in to a single cycle: every circle can be invoked on its own, including without the router.
+- No editing of `dsh-pilot-board` task state, claims, QA reports, or model mappings.
+
+## 3. Repository architecture
+
+```text
+agent-flowkit/
+├── skills/                        # Canonical Agent Skills
+│   ├── using-flowkit/             # Router: classify task → choose a circle
+│   │   ├── SKILL.md
+│   │   └── references/            # Per-harness tool maps, escalation and gate rules
+│   ├── flow-feature/SKILL.md      # Circle 1: full spec-driven
+│   ├── flow-bugfix/SKILL.md       # Circle 2: debugging / regression fix
+│   ├── flow-quick/SKILL.md        # Circle 3: small change / hotfix
+│   ├── flow-research/SKILL.md     # Circle 4: research / spike
+│   ├── flow-refactor/SKILL.md     # Circle 5: review / refactor / maintenance
+│   └── flow-release/SKILL.md      # Circle 6: release / ops / incident
+├── agents/                        # Canonical subagents, pilot-board strict shape
+│   ├── researcher.md
+│   ├── architect.md
+│   ├── implementer.md
+│   ├── code-reviewer.md
+│   ├── qa-verifier.md
+│   ├── debugger.md
+│   ├── release-ops.md
+│   └── agents.meta.json           # Optional per-harness enrichment
+├── rules/                         # Modular always-on rules
+│   ├── 00-flowkit-core.md
+│   ├── 10-code-hygiene.md
+│   └── 20-multi-agent.md
+├── flowkit.manifest.json          # Peer skill requirements + superpowers compatibility pin
+├── src/                           # Node ESM: validators, adapters, sync engine
+├── bin/flowkit.mjs                # CLI entry
+├── tests/                         # node:test suites, fixtures, smoke-check guides
+├── docs/                          # User docs and this spec
+├── .claude-plugin/                # Claude Code plugin + marketplace manifests
+├── .codex-plugin/                 # Codex plugin manifest
+├── .agents/plugins/marketplace.json
+├── gemini-extension.json          # Gemini CLI extension manifest
+├── cordis.patch.yml               # DSH bundle entry (mounts the bundled skill provider)
+├── extensions/dsh/index.mjs        # Tiny DSH host plugin registering the bundled skill provider
+├── package.json                   # npm package, bin, zero runtime dependencies
+├── README.md
+├── CONTRIBUTING.md
+├── CODE_OF_CONDUCT.md
+├── SECURITY.md
+├── CHANGELOG.md
+└── LICENSE
+```
+
+**Data flow:** canonical assets → validation → per-target compile/link → target paths. Native plugin manifests point at the same root assets, so marketplace installs and CLI installs deliver the same content.
+
+**Zero dependencies:** the CLI and tests use only Node 20+ built-in modules. The only external process the CLI ever runs is `git clone` for the optional superpowers install. The DSH bundle is a tiny host plugin that imports only DSH's skill API as a peer; it does not add npm runtime dependencies to the CLI.
+
+## 4. Canonical asset formats
+
+### 4.1 Skills
+
+Every skill is a directory `skills/<name>/SKILL.md` that follows the Agent Skills specification:
+
+- `name` (required): equals the directory name, lowercase letters/digits/hyphens, ≤ 64 characters.
+- `description` (required): ≤ 1024 characters; says what the skill does and when to use it. Descriptions that select behavior start with "Use when …".
+- Optional: `whenToUse`, `metadata`, `license`.
+- The body stays ≤ 500 lines. Detailed maps, checklists, and examples live in `references/` and are loaded only when needed.
+- Instructions describe **actions**, not tool names ("dispatch a subagent", "load the `brainstorming` skill"). Harness-specific command equivalents live in `skills/using-flowkit/references/<harness>-tools.md` for `dsh`, `pilot-board`, `claude-code`, `codex`, `cursor`, `gemini`, and `opencode`.
+
+The v1 skill set is exactly: `using-flowkit`, `flow-feature`, `flow-bugfix`, `flow-quick`, `flow-research`, `flow-refactor`, `flow-release`. `using-flowkit` routes tasks and loads one circle; each `flow-*` skill can also be invoked directly.
+
+**Superpowers fallback:** every `flow-*` skill that references a superpowers skill includes a compact fallback checklist for the case where that skill is not installed. The fallback preserves the minimum discipline of the step (for example, reproduce before fixing; write a failing test before the fix; run verification before claiming success). The router says which dependencies are in use and never pretends a missing skill ran.
+
+**Harness capability fallback:** skills describe actions, and each harness tool map states which actions are native, which are emulated, and which are unavailable. When a harness has no subagent capability (or a target does not install agents), the skill performs the step inline in the current session and keeps the same gates; when there is no worktree facility, it uses a branch only after the human approves that change. The router never claims a subagent or gate ran when the harness cannot do it.
+
+### 4.2 Agents
+
+Canonical agent files use the exact shape accepted by `dsh-pilot-board`:
+
+- Filename `<name>.md`; `name` matches the filename, lowercase/digits with single hyphens, ≤ 64 characters.
+- Frontmatter contains **only** `name` and a one-line `description` (≤ 1024 characters).
+- Markdown body is the agent's instructions and is ≤ 16 KB.
+- The canonical prompt is harness-neutral and works without assuming a specific tool.
+
+Agents: `researcher`, `architect`, `implementer`, `code-reviewer`, `qa-verifier`, `debugger`, `release-ops`.
+
+Per-harness extras live in `agents/agents.meta.json`, keyed by agent name, holding only optional fields such as Claude tool/model overrides, Codex sandbox or reasoning settings, and OpenCode mode. The compiler adds these only to generated target files (Claude `.claude/agents/*.md`, Codex `.codex/agents/*.toml`, OpenCode `.opencode/agents/*.md`). The strict canonical file is what `dsh-pilot-board` receives. A meta entry for an unknown agent is a validation error. If no meta exists, targets receive the canonical name/description/body with no extras.
+
+### 4.3 Rules
+
+Three small rule files are concatenated in filename order into one generated block. The block is wrapped in ownership markers:
+
+```md
+<!-- flowkit:start -->
+…compiled rules…
+<!-- flowkit:end -->
+```
+
+- The block is inserted into `AGENTS.md` for tools that read that standard, so it is written once and seen by DSH, Codex, Cursor, OpenCode, and other AGENTS.md-aware harnesses.
+- The compiled block must be ≤ 8 KB and contain no unresolved template tokens. Rule content covers routing triggers, verification-first behavior, and delegation etiquette, not project-specific advice.
+- Unrelated user content in instruction files is never rewritten or removed. Text outside the markers is preserved byte-for-byte by patch operations.
+
+## 5. Workflow circles and human gates
+
+### 5.1 Router and escalation
+
+At the start of a task, the router classifies the request by intent, size (files/subsystems), risk (data, public interfaces, releases), and whether acceptance criteria exist. It announces the chosen circle and why, then loads it. A user-named `flow-*` skill always wins over classification.
+
+Cycles can escalate, but never silently:
+
+| From | Trigger | To |
+|---|---|---|
+| `flow-quick` | More than 3 files, public API or data-schema change, migration, or unclear acceptance criteria | Stop; propose `flow-feature` |
+| `flow-bugfix` | Root cause crosses subsystems or needs a contract/design change | Reproduce first; propose `flow-feature` (or `flow-refactor` when behavior must not change) |
+| `flow-research` | User wants implementation, not an answer | Hand off to `flow-feature`, `flow-bugfix`, or `flow-quick` |
+| `flow-refactor` | Refactor would change behavior, or the baseline tests cannot be made green | Split out a bug/feature or stop and report |
+| `flow-release` | Preflight fails, rollback is required, or an irreversible action is not approved | Stop and report; do not proceed |
+| `flow-feature` | Work exceeds the approved spec or a non-trivial ambiguity appears | Update the spec/plan and return to Human Gate 1 |
+
+### 5.2 The six circles
+
+| Skill | Chain (superpowers + flowkit + subagents) | Human input | Pilot board mapping |
+|---|---|---|---|
+| `flow-feature` | `brainstorming` → `using-git-worktrees` → `writing-plans` → `subagent-driven-development` with `implementer` + `test-driven-development` → `requesting-code-review` with `code-reviewer` → blind QA with `qa-verifier` → `verification-before-completion` → `finishing-a-development-branch` | Gate 1 (spec if ambiguous, plan approval) and Gate 2 (final review/merge); Exception Gate | Aligns with phases `spec` → `planning` → `implementing` → `local_review` → `qa` → `awaiting_review` |
+| `flow-bugfix` | `systematic-debugging` with `debugger` (reproduce + isolate) → failing regression test → minimal fix (`implementer`) → `verification-before-completion` | No upfront gate; escalation question if the fix changes behavior/contract | Can run under a claimed task; record evidence via the board's own QA/delegation tools |
+| `flow-quick` | Three-bullet micro-plan and blast-radius statement → targeted edit + tests → `verification-before-completion` | No upfront gate; result shown; escalates if scope grows | Suitable for small board tasks |
+| `flow-research` | Frame questions → parallel `researcher` work (codebase and web) → synthesized options with trade-offs and citations; no production edits; read-only spike in a scratch branch/worktree if needed | Final report; may ask a focused question if the target is ambiguous | Useful before `master_propose_milestone_add` or during `spec` |
+| `flow-refactor` | Lock baseline tests green → small behavior-preserving commits (`implementer`) → `requesting-code-review` / `receiving-code-review` → `verification-before-completion` | Plan approval for multi-file refactors; recorded behavior constraints | Maintenance and tech-debt tasks |
+| `flow-release` | Preflight audit (`release-ops`: clean tree, full test/build, migrations, env checks) → changelog/version/tag plan → publication or rollout steps → post-release health check | Explicit approval before any irreversible step (publish, push tag, deploy) | Release/ops milestone task |
+
+### 5.3 Feature E2E: start points, autonomy, and gates
+
+**Start points:**
+
+1. **Chat (any harness):** the rules make the router discoverable; a natural-language request is classified automatically. `/flow-feature <request>` is the explicit form (DSH and Claude Code expose skills as slash commands).
+2. **Slash command directly:** `/flow-feature`, `/flow-bugfix`, `/flow-quick`, `/flow-research`, `/flow-refactor`, `/flow-release`.
+3. **Board-driven:** the Board Master may use `flow-research`/`architect` to draft a milestone, the human confirms it, then a pilot starts on the milestone. The board remains the authority for its phases and gates.
+
+**Feature lifecycle:**
+
+| Stage | Who | What happens | Human input |
+|---|---|---|---|
+| 1. Discovery and spec | lead agent + `researcher` / `architect`, using `brainstorming` | Explore the codebase first; ask only genuinely blocking questions; draft a spec | Gate 1 (partial): spec sign-off in interactive chat; in a pilot, its `awaiting_approval` / asking phases are the gate |
+| 2. Plan | lead agent + `architect`, using `writing-plans` | Dependency-ordered tasks with files, tests, and verification commands | Gate 1 (complete): plan approval before code |
+| 3. Implementation | `implementer` subagents via worktree + TDD | Implement task by task, run tests, commit on the feature branch/worktree | No human input unless an external blocker arises (Exception Gate) |
+| 4. Local review | `code-reviewer` | Review the whole branch against spec and rules; Critical/Important findings loop back to implementation, capped at 3 rounds, then escalate | No |
+| 5. Blind QA | fresh `qa-verifier` | Verify only the acceptance/`Done when` criteria and evidence; failures loop back to implementation | No |
+| 6. Finish | human + `finishing-a-development-branch` | Present diff summary and QA evidence; choose merge/PR/keep | Gate 2: approve finish/merge/ship |
+| Exception | anyone | A concrete external blocker: missing credential, unavailable service, contradictory requirement, permission or environment failure | Exception Gate: report the blocker; continue only after human input |
+
+**Definition of human gates:** Gate 1 and Gate 2 are the two planned human touchpoints for a feature. A question during discovery is limited to one concise question at a time and only when the answer materially changes the outcome. A gate is a wait for an answer, not a request for permission to follow an already-approved plan.
+
+**Pilot board integration:**
+
+- Flowkit installs agents to `.agent/agents/<name>.md` and skills to `.agent/skills/`. Both shapes are compatible with the board's directory/import/link features; flowkit does not use the board's internal storage and does not create model mappings.
+- The board's own pilot phase prompts continue to drive the superpowers chain and its own gates. Flowkit does not alter board state, claims, QA reports, or phase transitions.
+- Flowkit's rules and router make the `flow-*` skills available to board sessions too. The board's gates remain authoritative wherever the two overlap: for example, a pilot's plan approval is Gate 1, and its final review is Gate 2.
+- Agents that the board must load need a model mapping selected by the user on the board. Installation reports this as a manual step; the CLI never edits board storage.
+
+## 6. CLI, adapters, and installation
+
+### 6.1 Commands
+
+Package `agent-flowkit`; binary `flowkit`; Node ≥ 20; no runtime npm dependencies.
+
+| Command | Purpose |
+|---|---|
+| `flowkit init` | Interactive first run: detect harnesses by existing directories, let the user pick scope and targets, offer to install missing superpowers, write config, then run `sync`. |
+| `flowkit sync` | Non-interactive install/update. Flags: `--scope global\|project`, `--targets all\|<comma list>`, `--copy`, `--dry-run`, `--with-deps`. No network access unless `--with-deps` is given. |
+| `flowkit build` | Validate canonical assets and compile target artifacts into `dist/`. `--check` fails when `dist/` is missing or stale. |
+| `flowkit doctor` | Verify the current installation: canonical validity, every managed link/copy, instruction blocks, and required superpowers skills for the selected targets. `--json` for tooling. Exits non-zero on errors (including missing required peer skills unless `--no-deps` is used). |
+| `flowkit unlink` | Remove only entries recorded as flowkit-managed. Never deletes user-modified copies; reports them. |
+
+Targets for v1: `dsh`, `pilot-board`, `claude`, `codex`, `cursor`, `gemini`, `opencode`. `pilot-board` and `cursor` are project-scope only; the others support global and project scope where the adapter's verified user-level paths exist. An adapter never writes to a path it cannot verify; unsupported target/scope combinations are reported, not guessed.
+
+### 6.2 Target outputs (initial verified mapping)
+
+| Target | Skills | Agents | Rules |
+|---|---|---|---|
+| `dsh` | `.agents/skills/` and/or `~/.agents/skills/`; DSH also honors `.dsh/skills` at higher rank, but flowkit uses the shared `.agents` root | — (DSH uses presets/subagents, not `.claude` agent files) | `AGENTS.md`; global `~/.agents/AGENTS.md` |
+| `pilot-board` | `.agent/skills/` (project) | `.agent/agents/<name>.md` (strict canonical shape) | Project `AGENTS.md` block via the shared rules (the board defines no rule file of its own) |
+| `claude` | `.claude/skills/`; global `~/.claude/skills/` | `.claude/agents/<name>.md`; global `~/.claude/agents/` (enriched from canonical + meta) | `CLAUDE.md` import of `AGENTS.md` in projects; global `~/.claude/CLAUDE.md` gets the block directly |
+| `codex` | Shared `.agents/skills/`; global `~/.agents/skills/` | `.codex/agents/<name>.toml`; global `~/.codex/agents/` | `AGENTS.md`; global via the shared `~/.agents/AGENTS.md` |
+| `cursor` | Project `.agents/skills/` (shared) | — (v1) | `.cursor/rules/flowkit.mdc` with `alwaysApply: true`; project only |
+| `gemini` | `.agents/skills/` (shared); global adapter-checked user skill root | — (v1) | `GEMINI.md`; global only where verified |
+| `opencode` | `.agents/skills/` (shared); global user skill root | `.opencode/agents/<name>.md` with `mode: subagent`; global user agents dir | `AGENTS.md` (shared) |
+
+Every mapping is checked against the harness's current documentation and covered by a fixture test and a smoke-check guide before release. Where v1 does not install a component for a target, the adapter reports it instead of writing an unverified path.
+
+### 6.3 Rule injection rules
+
+- **Project AGENTS.md:** the fenced block is inserted (creating the file if absent). If flowkit created the file and later removes its block leaving it empty, unlink deletes the file; user content is never removed.
+- **Exactly one managed block per file:** re-sync replaces the existing block between the markers. Duplicate or nested marker pairs, or an unclosed marker, are reported as a conflict instead of being rewired.
+- **Project CLAUDE.md (Claude target):**
+  - If it is absent, create `CLAUDE.md` containing `@AGENTS.md` so Claude imports the shared rules; DSH sees only that short import line, avoiding duplicate rule text.
+  - If it already imports `AGENTS.md` (`@AGENTS.md` or equivalent), leave it alone.
+  - If it exists and is byte-identical to `AGENTS.md`, write the same fenced block into both so the existing dedupe behavior is preserved; unlink removes both blocks.
+  - Otherwise append one `@AGENTS.md` import line and record it as flowkit-managed; unlink removes only that line.
+- **Global:** DSH does not load `~/.claude/CLAUDE.md` in its global chain, so global scope writes the block into `~/.agents/AGENTS.md` and `~/.claude/CLAUDE.md` (when Claude is targeted) without creating project-style duplicates. Other targets' global rule files are written only at verified paths.
+- Code fences are respected when detecting an existing import. Import detection does not modify a user's existing imports.
+
+### 6.4 Safety, ownership, and state
+
+- **Config:** project `.flowkit/config.json`; user `~/.flowkit/config.json`, holding `version`, `targets`, and default `mode` (`symlink` or `copy`); CLI flags override it. **State:** project `.flowkit/state.json`; user `~/.flowkit/state.json`. State records every created link, generated/copied file with a content hash, inserted rule block, appended import line, and created file. Config/state are pretty-printed JSON; writing uses temp-file + rename.
+- **Preflight:** load config, validate canonical assets, resolve targets and paths, build a complete plan, then check conflicts before writing. If a destination exists and is not flowkit-managed, `sync` aborts with the exact path and leaves the system unchanged.
+- **Symlink mode (default):** skill directories and canonical agent files are linked to the canonical source when the target accepts the canonical file verbatim. Target-generated agent outputs (Codex TOML, OpenCode files, and Claude files enriched from meta) are written as generated files tracked by content hash, because an enriched file cannot be a symlink to its canonical source. Symlink targets are resolved and checked to stay within the repo/flowkit-managed roots; the CLI refuses to overwrite a real file or a directory it does not own. Copy mode (`--copy`) copies skills and unmodified canonical agents too and is for Windows or filesystems without symlink permission; copies are identified by state entries and content hashes.
+- **Conflict on update:** if a managed item was modified by the user, `sync` reports it and does not overwrite it; `--force` is not provided for v1. The user removes the marker or the item to reinstall.
+- **Unlink:** removes only flowkit-owned links/copies/blocks/import lines listed in state, is idempotent, and reports anything modified or already missing. It never removes unmanaged files. State is updated after each successful operation so an interrupted run can be cleaned up by re-running `unlink` or `sync`.
+- **Rules markers:** fenced HTML comments delimit rule blocks; patching preserves all content outside markers. Markdown fences are scanned so a marker inside a code block is not treated as the managed block.
+- **No execution from assets:** the CLI never executes scripts found in skills, agents, rules, or a superpowers checkout.
+- **Superpowers install (`--with-deps`):** reads the required skill list and a tested superpowers tag from `flowkit.manifest.json`. If a suitable existing install is found in a standard skill root, it reuses it and never duplicates skills. If none exists, it clones the official repository into `~/.agents/vendor/obra-superpowers` (refusing a non-git or unexpected non-empty directory), checks out the pinned tag, and links missing harnesses to the same copy. `init` offers this explicitly; default `sync` and `doctor` are offline and report missing dependencies. The CLI does not run install scripts from the clone.
+- **Duplicate prevention:** before linking a skill, the tool checks all target roots for an existing copy (including symlinks) and reports duplicates instead of creating a second copy. This addresses the known duplicate-superpowers bloat (for example a legacy `~/.agents/skills/superpowers` symlink plus individually installed skills).
+- **No telemetry, no network** except the explicit `--with-deps` clone.
+
+### 6.5 Native distribution (no CLI)
+
+- Root `.claude-plugin/plugin.json` + `.claude-plugin/marketplace.json` for Claude Code `/plugin`.
+- `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json` for Codex.
+- `gemini-extension.json` for Gemini CLI extensions.
+- `cordis.patch.yml` + a tiny host plugin that registers a bundled skill provider with the DSH skill API; package metadata declares a DSH bundle patch. This is a convenience path with the same canonical skill files; filesystem sync remains the primary path.
+- `npx skills add <owner>/agent-flowkit` is supported by the root `skills/` layout.
+- The npm package exposes the CLI and canonical assets; release tooling validates each manifest.
+
+## 7. Validation, error handling, and testing
+
+### 7.1 Validation
+
+- Skills: frontmatter name/description constraints, name==folder, unique skill names, body line limit, referenced local reference files exist, no unresolved template tokens in the body. Descriptions state what and when.
+- Agents: pilot-board strictness (only `name`/`description` frontmatter, name regex and filename match, one-line description ≤ 1024, body ≤ 16 KB), unique names, meta keys valid and fields well-formed.
+- Rules: non-empty, no unresolved template tokens, compiled block ≤ 8 KB, marker-safe content.
+- Manifest pins: required superpowers skills and the compatible tag exist in the manifest; missing required names are a validation error.
+- `sync` aborts before writing on any validation error; messages identify the file and field.
+
+### 7.2 Error handling
+
+- Validation failure, unresolved target/scope, or a non-managed conflict: clear message with path, exit non-zero, no partial writes (preflight rules out conflicts before execution).
+- Failure during execution: recorded completed items remain in state; the error names the failed operation; re-running the command is safe and continues idempotently. The CLI never silently overwrites a user file.
+- Missing superpowers: warning in `sync`; `doctor` fails unless `--no-deps`; `flow-*` skills show fallback checklists when a required skill is unavailable. The fallback is visibly degraded, not simulated.
+- Permission errors and broken symlinks: reported with the exact path; `doctor` exits non-zero.
+- Windows without symlink permission: default symlink write fails with guidance to use `--copy`; copy mode is fully supported.
+
+### 7.3 Testing and verification
+
+- **Unit tests (`node:test`):** validators (including rejecting oversized agents and invalid skill names), compilers to Claude MD, Codex TOML, OpenCode MD, Cursor MDC, and Gemini; rule patching preserving outside bytes and ignoring markers inside fences; import detection; state/ownership logic; conflict and modified-file handling; superpowers requirement parsing; duplicate detection.
+- **Integration tests with fixtures:** each target's planned file tree matches; `sync` is idempotent; a pre-existing user file causes an abort with no changes; `unlink` restores the fixture's original state byte-for-byte; copy-mode hashes and modifications behave as specified; `--dry-run` writes nothing; global scope uses a temporary HOME.
+- **CLI tests:** exit codes, `doctor --json`, `build --check`, and `init` with a non-interactive fixture or mocked prompts.
+- **Superpowers tests:** fixture skill roots for found/missing/duplicate layouts; clone behavior is not exercised against the network in unit tests (a local git fixture simulates the clone); manual smoke covers a real pin.
+- **CI:** GitHub Actions on Node 20, 22, and 24 for Ubuntu and macOS, plus a Windows compatibility job (copy mode) running `npm test`, `flowkit build --check`, and an `npm pack` install smoke test. Tests do not require network access.
+- **Manual smoke guides:** `tests/smoke/<harness>.md` for DSH, `dsh-pilot-board`, Claude Code, Codex, Cursor, Gemini CLI, and OpenCode: install in a scratch repo, confirm the harness lists the skills and agents, invoke the router, and test `unlink` cleanly. The v1 release is not complete until DSH, pilot-board, and Claude Code smoke checks pass.
+- **Skill-quality checks:** validate structural rules; review each skill for action-based language, one responsibility, and ≤ 500 lines. Superpowers' own skill-writing discipline is used while authoring/reviewing, but tests assert only deterministic structure.
+
+## 8. Documentation and open-source release
+
+- README: what it is, quick start (`npx agent-flowkit init`), the six circles, superpowers relationship, per-harness install table (CLI, native manifests, `npx skills add`), human gates, and uninstall/`unlink`.
+- Per-harness docs: paths written, verified scope, manual steps (for example, pilot board model mapping), and smoke verification.
+- `CONTRIBUTING.md` (how to add a skill/agent/rule and run validation/tests), `CODE_OF_CONDUCT.md` (Contributor Covenant), `SECURITY.md` (reporting and the no-telemetry/network policy), `CHANGELOG.md` (Keep a Changelog), MIT `LICENSE`.
+- npm package metadata: `name: agent-flowkit`, `bin: { "flowkit": "bin/flowkit.mjs" }`, `engines.node: ">=20"`, `files` allowlist, MIT license. Version semver; v1 begins at 0.x until the CLI and asset formats are stable. Releasing a new superpowers pin is a changelog item and requires re-running the smoke checks.
+- Git repository on `main`; release tags `vX.Y.Z`; no secrets or credentials in the repo. The design spec (this file) lives in `docs/superpowers/specs/`.
+
+## 9. Definition of done for v1
+
+- Canonical skills (router + 6 circles), 7 agents, and 3 rules exist, pass validation, and follow their format constraints.
+- The CLI implements `init`, `sync`, `build`, `doctor`, and `unlink` with the scope/target flags, symlink and copy modes, ownership/state, rule patching, conflict protection, and superpowers discovery/install behavior described above; it has no runtime npm dependencies.
+- Native manifests and the DSH bundle reference the same canonical assets and are validated; `npx skills add` layouts are documented.
+- All automated tests and CI jobs pass, including idempotent sync, non-destructive conflicts, and byte-for-byte unlink in fixture projects.
+- On a fresh machine, `npx agent-flowkit init` correctly detects and configures the chosen targets; `flowkit doctor` reports green once dependencies are installed, or reports the exact missing-superpowers remediation otherwise.
+- The DSH, `dsh-pilot-board`, and Claude Code smoke guides pass on the release candidate, including one gated feature flow in chat and one pilot-board milestone with human gates respected.
+- README, per-harness docs, contributing/security/conduct/changelog/license files are complete and accurate.
+
+## 10. Future work (not in v1)
+
+- Additional harness adapters (Copilot, Windsurf, Devin, etc.) verified per their current docs.
+- Additional cycles or user-selectable cycle packs, without changing the canonical format.
+- Richer superpowers compatibility reporting (version matrix, per-harness plugin discovery).
+- Optional command/prompt template generation for harnesses that need file-based slash commands.
+- A machine-readable installation report for teams (inventory of installed skills/agents/rules).
