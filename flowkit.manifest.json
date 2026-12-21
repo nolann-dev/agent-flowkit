@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "superpowers": {
+    "repo": "https://github.com/obra/superpowers.git",
+    "tag": "v7.1.0",
+    "skills": [
+      "brainstorming",
+      "diagnosing-superpowers",
+      "dispatching-parallel-agents",
+      "executing-plans",
+      "finishing-a-development-branch",
+      "receiving-code-review",
+      "requesting-code-review",
+      "subagent-driven-development",
+      "systematic-debugging",
+      "test-driven-development",
+      "using-git-worktrees",
+      "using-superpowers",
+      "verification-before-completion",
+      "writing-plans",
+      "writing-skills"
+    ]
+  },
+  "skills": {},
+  "agents": {},
+  "rules": [
+    "00-flowkit-core.md",
+    "10-code-hygiene.md",
+    "20-multi-agent.md"
+  ]
+}

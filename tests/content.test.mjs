@@ -89,7 +89,7 @@ test('agent roles have a common structure and stay harness-neutral', { todo: 'Pl
   }
 });
 
-test('compiled rules fit 8 KiB and the first rule names the router', { todo: 'Plan 2 Task 4' }, () => {
+test('compiled rules fit 8 KiB and the first rule names the router', () => {
   const [core] = repo.rules;
   assert.ok(core, 'missing core rule');
   assert.ok(Buffer.byteLength(repo.rulesBlock) <= 8192);
