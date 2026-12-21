@@ -158,6 +158,7 @@ Three small rule files are concatenated in filename order into one generated blo
 ```
 
 - `superpowers.skills` lists the superpowers skills flowkit may reference, as they exist at the pinned tag.
+- Exactly one skill entry may set `"router": true` (the router, `using-flowkit`); dependency warnings use this flag instead of a hard-coded name.
 - Every directory under `skills/`, every `agents/*.md`, and every `rules/*.md` must have exactly one manifest entry, and every entry must have its asset. A mismatch is a validation error that names the missing side.
 - `uses` names must exist: `skills` and `agents` in the canonical assets, `superpowers` in `superpowers.skills`.
 - The required superpowers set for an installation is the union of `uses.superpowers` over the **selected** skills, so a minimal selection needs fewer peer skills.
