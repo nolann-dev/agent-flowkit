@@ -35,10 +35,24 @@ export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKin
   };
 }
 
-/** State entries that the plan no longer wants (deselected items or dropped targets). */
-export function staleEntries(state, plan) {
+/**
+ * State entries that the plan no longer wants (deselected items or dropped targets).
+ * Dependency entries stay while their skill is required and a selected adapter still
+ * targets their destination; otherwise they become stale like any other entry.
+ */
+export function staleEntries(state, plan, { required = [], adapters = [], scope } = {}) {
   const planned = new Set(plan.ops.map((op) => op.dest));
-  return state.entries.filter((e) => !planned.has(e.dest));
+  const keepDependencies = new Set();
+  if (scope !== undefined) {
+    for (const name of required) {
+      for (const adapter of adapters) {
+        const skillsRoot = adapter.skillsRoot?.(scope);
+        if (skillsRoot) keepDependencies.add(`${skillsRoot}/${name}`);
+      }
+    }
+  }
+  return state.entries.filter((e) => !planned.has(e.dest)
+    && !(e.dependency === true && keepDependencies.has(e.dest)));
 }
 
 const REMOVE_STATUS = { removed: 'removed', missing: 'already-missing', modified: 'kept-modified' };
@@ -84,17 +98,22 @@ export function runSync({
       for (const name of names) needed.add(name);
     }
     if (needed.size > 0) {
-      const { sourceRoot: depsRoot } = ensureSuperpowers({
-        home, manifest, missing: [...needed].sort(), runGit, managedPaths,
+      const { sourceRoot: depsRoot, sources } = ensureSuperpowers({
+        home, manifest, missing: [...needed].sort(), runGit, managedPaths, dryRun,
       });
+      const { repo: depsRepo, tag: depsTag } = manifest.superpowers;
       for (const adapter of adapters) {
         const names = neededByAdapter.get(adapter);
         if (!names) continue;
+        const skillRoot = (name) => sources?.get(name) ?? depsRoot;
         const ops = names.map((name) => ({
-          kind: 'install', src: path.join(depsRoot, 'skills', name),
-          dest: `${adapter.skillsRoot(scope)}/${name}`, isDir: true,
+          kind: 'install', src: path.join(skillRoot(name), 'skills', name),
+          dest: `${adapter.skillsRoot(scope)}/${name}`, isDir: true, dependency: true,
+          dryRunReason: `would install superpowers ${name} from ${depsRepo}@${depsTag}`,
         }));
-        addPlanOps(plan, { ops, owner: adapter.name, allowedRoots: depsRoot });
+        addPlanOps(plan, {
+          ops, owner: adapter.name, allowedRoots: [...new Set(names.map(skillRoot))],
+        });
         for (const name of names) installed.add(name);
       }
     }
@@ -110,7 +129,7 @@ export function runSync({
       ...conflicts.map((c) => `  ${path.join(root, c.op.dest)}: ${c.reason}`),
     ].join('\n'));
   }
-  const stale = staleEntries(state, plan);
+  const stale = staleEntries(state, plan, { required, adapters, scope });
   const results = applyPlan({ root, items, state, mode, dryRun });
   for (const entry of stale) {
     if (dryRun) {

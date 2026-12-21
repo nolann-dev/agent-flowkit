@@ -193,6 +193,102 @@ test('an existing install in ~/.agents/skills is reused without running git', (t
   assert.deepEqual(calls, []);
 });
 
+test('standard installs split across ~/.agents and ~/.claude are reused per skill', (t) => {
+  const fixture = makeFixture(t);
+  const home = tmpDir(t);
+  writeTree(home, {
+    '.agents/skills/brainstorming/SKILL.md': superpowersSkill('brainstorming'),
+    '.claude/skills/writing-plans/SKILL.md': superpowersSkill('writing-plans'),
+  });
+  const split = { ...fixture, home };
+  const calls = [];
+  const runGit = (args) => {
+    calls.push(args);
+    throw new Error(`git must not run: ${args.join(' ')}`);
+  };
+
+  const { results } = runSync(syncOptions(split, { runGit }));
+  assert.deepEqual(calls, []);
+  assert.equal(fs.existsSync(path.join(home, '.agents/vendor')), false);
+  for (const root of ['.agents', '.claude', '.agent']) {
+    assertLinkedTo(fixture.root, `${root}/skills/brainstorming`, path.join(home, '.agents/skills/brainstorming'));
+    assertLinkedTo(fixture.root, `${root}/skills/writing-plans`, path.join(home, '.claude/skills/writing-plans'));
+  }
+  assert.equal(results.filter((r) => r.dest === '.agents/skills/brainstorming').length, 1);
+  assert.ok(runSync(syncOptions(split, { runGit })).results.every((r) => r.status === 'unchanged'));
+  assert.deepEqual(calls, []);
+});
+
+test('dry run with --with-deps never runs git, creates the vendor directory, or writes', (t) => {
+  const fixture = makeFixture(t);
+  const vendorDir = path.join(fixture.home, '.agents/vendor/obra-superpowers');
+  const calls = [];
+  const runGit = (args) => {
+    calls.push(args);
+    throw new Error(`git must not run: ${args.join(' ')}`);
+  };
+
+  const { results } = runSync(syncOptions(fixture, { dryRun: true, runGit }));
+  assert.deepEqual(calls, []);
+  assert.equal(fs.existsSync(vendorDir), false);
+  assert.deepEqual(snapshot(fixture.root), {});
+  for (const name of ['brainstorming', 'writing-plans']) {
+    for (const root of ['.agents', '.claude', '.agent']) {
+      const item = results.find((r) => r.dest === `${root}/skills/${name}`);
+      assert.equal(item.status, 'create');
+      assert.equal(item.reason, `would install superpowers ${name} from ${fixture.remote.url}@v7.1.0`);
+    }
+  }
+});
+
+test('plain sync preserves dependency links while required and doctor accepts them; deselection removes them', (t) => {
+  const fixture = makeFixture(t);
+  runSync(syncOptions(fixture, { runGit: gitSpy().runGit }));
+  const state = loadState(fixture.root);
+  for (const dest of [
+    '.agents/skills/brainstorming', '.claude/skills/writing-plans', '.agent/skills/brainstorming',
+  ]) {
+    const entry = state.entries.find((e) => e.dest === dest);
+    assert.equal(entry.dependency, true, `${dest} is tagged as a dependency`);
+  }
+
+  const plain = {
+    sourceRoot: fixture.sourceRoot, root: fixture.root, home: fixture.home,
+    scope: 'project', targets: 'all', mode: 'symlink',
+  };
+  const { results } = runSync(plain);
+  assert.ok(results.every((r) => r.status !== 'removed'));
+  for (const name of ['brainstorming', 'writing-plans']) {
+    for (const root of ['.agents', '.claude', '.agent']) {
+      assert.equal(fs.lstatSync(path.join(fixture.root, root, 'skills', name)).isSymbolicLink(), true);
+    }
+  }
+  const doctor = runDoctor(plain);
+  assert.equal(doctor.ok, true);
+  assert.deepEqual(doctor.checks, []);
+
+  runSync({ ...plain, select: { skills: { include: ['other-skill'] } } });
+  for (const name of ['brainstorming', 'writing-plans']) {
+    for (const root of ['.agents', '.claude', '.agent']) {
+      assert.equal(fs.existsSync(path.join(fixture.root, root, 'skills', name)), false);
+    }
+  }
+  assert.equal(loadState(fixture.root).entries.some((e) => e.dependency === true), false);
+});
+
+test('dependency links are removed when their target adapter is no longer selected', (t) => {
+  const fixture = makeFixture(t);
+  const plain = {
+    sourceRoot: fixture.sourceRoot, root: fixture.root, home: fixture.home,
+    scope: 'project', targets: 'all', mode: 'symlink',
+  };
+  runSync(syncOptions(fixture, { runGit: gitSpy().runGit }));
+  runSync({ ...plain, targets: ['dsh'] });
+  assert.equal(fs.lstatSync(path.join(fixture.root, '.agents/skills/brainstorming')).isSymbolicLink(), true);
+  assert.equal(fs.existsSync(path.join(fixture.root, '.claude/skills/brainstorming')), false);
+  assert.equal(fs.existsSync(path.join(fixture.root, '.agent/skills/brainstorming')), false);
+});
+
 test('a non-git vendor directory is refused with its path and nothing is written', (t) => {
   const fixture = makeFixture(t);
   const vendorDir = path.join(fixture.home, '.agents/vendor/obra-superpowers');

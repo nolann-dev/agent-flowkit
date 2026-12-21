@@ -82,7 +82,11 @@ export function applyPlan({ root, items, state, mode, dryRun = false }) {
     const { op, status } = item;
     if (status === 'conflict') throw new FlowkitError(`internal: conflict reached apply for ${op.dest}`);
     if (status === 'unchanged' || status === 'modified' || status === 'shared' || status === 'duplicate' || dryRun) {
-      results.push({ dest: op.dest, status, reason: item.reason });
+      if (dryRun && op.dependency) {
+        results.push({ dest: op.dest, status: 'create', reason: op.dryRunReason });
+      } else {
+        results.push({ dest: op.dest, status, reason: item.reason });
+      }
       continue;
     }
     const abs = path.join(root, op.dest);
@@ -92,6 +96,7 @@ export function applyPlan({ root, items, state, mode, dryRun = false }) {
     else if (op.kind === 'file') entry = writeFile(abs, op);
     else if (op.kind === 'line') entry = writeLine(abs, op);
     else entry = writeBlock(abs, op, item.entry);
+    if (op.dependency) entry.dependency = true;
     putEntry(state, entry);
     saveState(root, state);
     results.push({ dest: op.dest, status, reason: item.reason });

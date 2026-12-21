@@ -12,7 +12,8 @@ export function assertInside(roots, p) {
 }
 
 function sameOp(a, b) {
-  return a.kind === b.kind && a.src === b.src && a.content === b.content && a.isDir === b.isDir;
+  return a.kind === b.kind && a.src === b.src && a.content === b.content
+    && a.isDir === b.isDir && a.dependency === b.dependency;
 }
 
 function mergeOp(byDest, op, owner) {

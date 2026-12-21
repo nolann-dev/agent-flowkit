@@ -19,6 +19,16 @@ function usableSkill(sourceRoot, name) {
   }
 }
 
+function standardSourceRoot(home, name, managed) {
+  for (const rel of STANDARD_ROOTS) {
+    const sourceRoot = path.join(home, rel);
+    if (usableSkill(sourceRoot, name) && !managed.has(path.resolve(sourceRoot, 'skills', name))) {
+      return sourceRoot;
+    }
+  }
+  return null;
+}
+
 function git(runGit, args) {
   try {
     return runGit(args) ?? '';
@@ -29,43 +39,64 @@ function git(runGit, args) {
   }
 }
 
+function result(sourceRoot, cloned, sources) {
+  const out = { sourceRoot, cloned };
+  Object.defineProperty(out, 'sources', { value: sources, enumerable: false });
+  return out;
+}
+
 /**
  * Make sure every missing superpowers skill has a local source directory. An existing
- * unmanaged install in a standard home skill root is reused; otherwise the pinned tag is
- * cloned (or refreshed) into the vendor directory. Returns { sourceRoot, cloned } where
- * sourceRoot contains `skills/<name>`.
+ * unmanaged install in a standard home skill root is reused per skill; if any skill is
+ * missing everywhere, the pinned tag is cloned (or refreshed) into the vendor directory.
+ * Returns { sourceRoot, cloned } and a non-enumerable `sources` Map (name → root) so
+ * callers can link each skill from its own real root.
  */
 export function ensureSuperpowers({
-  home, manifest, missing, runGit = defaultRunGit, managedPaths = new Set(),
+  home, manifest, missing, runGit = defaultRunGit, managedPaths = new Set(), dryRun = false,
 }) {
   const managed = new Set([...managedPaths].map((p) => path.resolve(p)));
-  for (const rel of STANDARD_ROOTS) {
-    const sourceRoot = path.join(home, rel);
-    const reusable = missing.every((name) => usableSkill(sourceRoot, name)
-      && !managed.has(path.resolve(sourceRoot, 'skills', name)));
-    if (reusable) return { sourceRoot, cloned: false };
+  const sources = new Map();
+  const unresolved = [];
+  for (const name of missing) {
+    const standard = standardSourceRoot(home, name, managed);
+    if (standard) sources.set(name, standard);
+    else unresolved.push(name);
   }
 
-  const { repo, tag } = manifest.superpowers;
   const vendorDir = path.join(home, '.agents', 'vendor', 'obra-superpowers');
-  const present = lstatOrNull(vendorDir) !== null;
-  if (!present) {
-    fs.mkdirSync(path.dirname(vendorDir), { recursive: true });
-    git(runGit, ['clone', '--branch', tag, '--depth', '1', repo, vendorDir]);
-    return { sourceRoot: vendorDir, cloned: true };
+  let cloned = false;
+  if (unresolved.length > 0) {
+    if (dryRun) {
+      for (const name of unresolved) sources.set(name, vendorDir);
+    } else {
+      const { repo, tag } = manifest.superpowers;
+      const present = lstatOrNull(vendorDir) !== null;
+      if (!present) {
+        fs.mkdirSync(path.dirname(vendorDir), { recursive: true });
+        git(runGit, ['clone', '--branch', tag, '--depth', '1', repo, vendorDir]);
+        cloned = true;
+      } else {
+        if (lstatOrNull(path.join(vendorDir, '.git')) === null) {
+          throw new FlowkitError(
+            `superpowers directory ${vendorDir} exists but is not a git checkout; remove it or install ${repo} at ${tag} there`,
+          );
+        }
+        const remote = String(git(runGit, ['-C', vendorDir, 'config', '--get', 'remote.origin.url'])).trim();
+        if (remote !== repo) {
+          throw new FlowkitError(
+            `superpowers checkout ${vendorDir} has remote ${remote || '(none)'}, expected ${repo}; remove it or install ${repo} at ${tag} there`,
+          );
+        }
+        git(runGit, ['-C', vendorDir, 'fetch', '--depth', '1', 'origin', 'tag', tag]);
+        git(runGit, ['-C', vendorDir, 'checkout', '--detach', tag]);
+      }
+      for (const name of unresolved) sources.set(name, vendorDir);
+    }
   }
-  if (lstatOrNull(path.join(vendorDir, '.git')) === null) {
-    throw new FlowkitError(
-      `superpowers directory ${vendorDir} exists but is not a git checkout; remove it or install ${repo} at ${tag} there`,
-    );
-  }
-  const remote = String(git(runGit, ['-C', vendorDir, 'config', '--get', 'remote.origin.url'])).trim();
-  if (remote !== repo) {
-    throw new FlowkitError(
-      `superpowers checkout ${vendorDir} has remote ${remote || '(none)'}, expected ${repo}; remove it or install ${repo} at ${tag} there`,
-    );
-  }
-  git(runGit, ['-C', vendorDir, 'fetch', '--depth', '1', 'origin', 'tag', tag]);
-  git(runGit, ['-C', vendorDir, 'checkout', '--detach', tag]);
-  return { sourceRoot: vendorDir, cloned: false };
+  const roots = [...new Set(sources.values())];
+  const sourceRoot = roots.length === 0
+    ? path.join(home, '.agents')
+    : roots.length === 1 ? roots[0] : unresolved.length > 0 ? vendorDir : roots[0];
+  return result(sourceRoot, cloned, sources);
 }
