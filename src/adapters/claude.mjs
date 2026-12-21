@@ -43,6 +43,7 @@ export default {
         else if (claudeText !== null && hasImport(claudeText)) {
           ops.push({ kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE });
         }
+        ops.push({ kind: 'block', dest: 'AGENTS.md', content: repo.rulesBlock });
       }
     }
     return { ops, notes: [] };

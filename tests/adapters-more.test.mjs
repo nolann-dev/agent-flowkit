@@ -43,11 +43,13 @@ test('claude plans skills, compiled agents, and rules in each scope', (t) => {
     'install .claude/skills/other-skill',
     'file .claude/agents/demo-agent.md',
     'line CLAUDE.md',
+    'block AGENTS.md',
   ]);
   assert.equal(project.ops[0].src, path.join(repo.root, 'skills/demo-skill'));
   assert.equal(project.ops[0].isDir, true);
   assert.equal(project.ops[2].content, claudeAgent(repo.agents[0], META['demo-agent'].claude));
   assert.equal(project.ops[3].content, IMPORT_LINE);
+  assert.equal(project.ops[4].content, repo.rulesBlock);
   assert.deepEqual(project.notes, []);
 
   const global = claude.plan({ repo, scope: 'global', root });
@@ -65,6 +67,21 @@ test('claude project plan without a root skips the project rules op', (t) => {
   const { repo } = loadMetaRepo(t);
   const ops = claude.plan({ repo, scope: 'project', root: null }).ops;
   assert.equal(ops.some((op) => op.kind === 'line' || op.kind === 'block'), false);
+});
+
+test('claude-only project sync installs the shared AGENTS.md block and imports it from CLAUDE.md', (t) => {
+  const sourceRoot = makeRepo(t);
+  const root = tmpDir(t);
+  const before = snapshot(root);
+  runSync({
+    sourceRoot, root, home: makeHome(t), scope: 'project', targets: ['claude'], mode: 'copy',
+  });
+  const agents = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
+  assert.match(agents, /<!-- flowkit:start -->/);
+  assert.match(agents, /# Core/);
+  assert.equal(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), `${IMPORT_LINE}\n`);
+  runUnlink({ root });
+  assert.deepEqual(snapshot(root), before);
 });
 
 test('codex plans skills, compiled agents, and rules in each scope', (t) => {
@@ -100,24 +117,34 @@ test('claude project rules follow the CLAUDE.md decision cases', (t) => {
     .filter((op) => op.kind === 'line' || op.kind === 'block');
 
   const absent = tmpDir(t);
-  assert.deepEqual(ruleOps(absent), [{ kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE }]);
+  assert.deepEqual(ruleOps(absent), [
+    { kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE },
+    { kind: 'block', dest: 'AGENTS.md', content: repo.rulesBlock },
+  ]);
 
   const importing = tmpDir(t);
   writeTree(importing, { 'CLAUDE.md': `# Mine\n\n${IMPORT_LINE}\n` });
   // claudeRulesOp returns null once the import is present, but the adapter keeps the line op
   // planned so a repeated sync reports it unchanged instead of dropping it as stale.
-  assert.deepEqual(ruleOps(importing), [{ kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE }]);
+  assert.deepEqual(ruleOps(importing), [
+    { kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE },
+    { kind: 'block', dest: 'AGENTS.md', content: repo.rulesBlock },
+  ]);
 
   const identical = tmpDir(t);
   const shared = '# Shared\n\nSame rules.\n';
   writeTree(identical, { 'CLAUDE.md': shared, 'AGENTS.md': shared });
   assert.deepEqual(ruleOps(identical), [
     { kind: 'block', dest: 'CLAUDE.md', content: repo.rulesBlock },
+    { kind: 'block', dest: 'AGENTS.md', content: repo.rulesBlock },
   ]);
 
   const distinct = tmpDir(t);
   writeTree(distinct, { 'CLAUDE.md': '# Mine\n', 'AGENTS.md': '# Team\n' });
-  assert.deepEqual(ruleOps(distinct), [{ kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE }]);
+  assert.deepEqual(ruleOps(distinct), [
+    { kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE },
+    { kind: 'block', dest: 'AGENTS.md', content: repo.rulesBlock },
+  ]);
 });
 
 test('claude project rules follow a symlinked CLAUDE.md', { skip: !SYMLINKS }, (t) => {
@@ -127,7 +154,10 @@ test('claude project rules follow a symlinked CLAUDE.md', { skip: !SYMLINKS }, (
   const linked = tmpDir(t);
   writeTree(linked, { 'shared/INSTRUCTIONS.md': `# Mine\n\n${IMPORT_LINE}\n` });
   fs.symlinkSync('shared/INSTRUCTIONS.md', path.join(linked, 'CLAUDE.md'));
-  assert.deepEqual(ruleOps(linked), [{ kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE }]);
+  assert.deepEqual(ruleOps(linked), [
+    { kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE },
+    { kind: 'block', dest: 'AGENTS.md', content: repo.rulesBlock },
+  ]);
 });
 
 for (const mode of ['symlink', 'copy']) {
@@ -309,7 +339,7 @@ test('targets all in project scope plans shared destinations once with merged ow
   }
   const agentsOps = plan.ops.filter((op) => op.dest === 'AGENTS.md');
   assert.equal(agentsOps.length, 1);
-  assert.deepEqual(agentsOps[0].owners, ['dsh', 'pilot-board', 'codex', 'cursor', 'opencode']);
+  assert.deepEqual(agentsOps[0].owners, ['dsh', 'pilot-board', 'claude', 'codex', 'cursor', 'opencode']);
 });
 
 for (const mode of ['symlink', 'copy']) {
