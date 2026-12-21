@@ -4,8 +4,10 @@ import path from 'node:path';
 import { hashPath, sha256, lstatOrNull, linkPointsTo, writeTarget } from '../fsutil.mjs';
 import { inspectBlock } from '../rules/block.mjs';
 import { hasImport } from '../rules/imports.mjs';
-import { findEntry } from '../state.mjs';
 import { discoverSkills } from '../deps/discover.mjs';
+import { entryFor, realDest } from './locate.mjs';
+
+export { realDest };
 
 /**
  * Status of one planned op against the filesystem and state:
@@ -83,21 +85,6 @@ export function classify({ root, op, entry, mode }) {
   return classifyBlock(abs, op, entry);
 }
 
-/**
- * Where dest would really live: realpath of its nearest existing ancestor plus the rest.
- * Lets preflight spot two dests that alias through a symlinked parent directory
- * (e.g. dsh-pilot-board links .agents/skills → ../.agent/skills).
- */
-export function realDest(root, dest) {
-  let dir = path.dirname(path.join(root, dest));
-  const rest = [path.basename(dest)];
-  while (!fs.existsSync(dir)) {
-    rest.unshift(path.basename(dir));
-    dir = path.dirname(dir);
-  }
-  return path.join(fs.realpathSync(dir), ...rest);
-}
-
 function isInside(dir, target) {
   const rel = path.relative(dir, target);
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
@@ -141,10 +128,10 @@ export function preflight({ root, plan, state, mode, home = os.homedir(), scope,
   const context = { root, home, scope, adapters, found };
   const seen = new Map();
   return plan.ops.map((op) => {
-    const real = realDest(root, op.dest);
+    const real = realDest(root, op.dest, op.kind);
     if (seen.has(real)) return { op, entry: null, status: 'shared', reason: `same location as ${seen.get(real)}` };
     seen.set(real, op.dest);
-    const entry = findEntry(state, op.dest);
+    const entry = entryFor(state, root, op.dest, op.kind);
     const classified = classify({ root, op, entry, mode });
     if (classified.status !== 'conflict' && classified.status !== 'modified') {
       const reason = duplicateReason(context, op);

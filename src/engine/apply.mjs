@@ -4,7 +4,7 @@ import { FlowkitError } from '../errors.mjs';
 import { copyDir, hashPath, sha256, lstatOrNull, writeFileAtomic, writeTarget } from '../fsutil.mjs';
 import { upsertBlock } from '../rules/block.mjs';
 import { addImportLine } from '../rules/imports.mjs';
-import { putEntry, saveState } from '../state.mjs';
+import { dropEntry, putEntry, saveState } from '../state.mjs';
 
 /** Create missing parent directories of dest, recording each one in state.dirs. */
 function ensureParents(root, dest, state) {
@@ -100,6 +100,7 @@ export function applyPlan({ root, items, state, mode, dryRun = false }) {
     else if (op.kind === 'line') entry = writeLine(abs, op);
     else entry = writeBlock(abs, op, item.entry);
     if (op.dependency) entry.dependency = true;
+    if (item.entry && item.entry.dest !== entry.dest) dropEntry(state, item.entry.dest);
     putEntry(state, entry);
     saveState(root, state);
     results.push({ dest: op.dest, status, reason: item.reason });

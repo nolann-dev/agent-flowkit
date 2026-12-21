@@ -11,6 +11,7 @@ import { loadState, saveState, dropEntry } from '../state.mjs';
 import { buildPlan, addPlanOps } from './plan.mjs';
 import { preflight } from './preflight.mjs';
 import { applyPlan } from './apply.mjs';
+import { realDest } from './locate.mjs';
 import { removeManaged, pruneEmptyDirs } from './remove.mjs';
 
 /**
@@ -40,8 +41,8 @@ export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKin
  * Dependency entries stay while their skill is required and a selected adapter still
  * targets their destination; otherwise they become stale like any other entry.
  */
-export function staleEntries(state, plan, { required = [], adapters = [], scope } = {}) {
-  const planned = new Set(plan.ops.map((op) => op.dest));
+export function staleEntries(state, plan, { root, required = [], adapters = [], scope } = {}) {
+  const planned = new Set(plan.ops.map((op) => realDest(root, op.dest, op.kind)));
   const keepDependencies = new Set();
   if (scope !== undefined) {
     for (const name of required) {
@@ -51,7 +52,7 @@ export function staleEntries(state, plan, { required = [], adapters = [], scope 
       }
     }
   }
-  return state.entries.filter((e) => !planned.has(e.dest)
+  return state.entries.filter((e) => !planned.has(realDest(root, e.dest, e.kind))
     && !(e.dependency === true && keepDependencies.has(e.dest)));
 }
 
@@ -129,7 +130,7 @@ export function runSync({
       ...conflicts.map((c) => `  ${path.join(root, c.op.dest)}: ${c.reason}`),
     ].join('\n'));
   }
-  const stale = staleEntries(state, plan, { required, adapters, scope });
+  const stale = staleEntries(state, plan, { root, required, adapters, scope });
   const results = applyPlan({ root, items, state, mode, dryRun });
   for (const entry of stale) {
     if (dryRun) {

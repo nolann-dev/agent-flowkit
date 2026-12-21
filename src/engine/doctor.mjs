@@ -101,7 +101,7 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', 
           checks.push({ path: item.op.dest, ...PREFLIGHT_CHECKS[item.status] });
         }
       }
-      for (const entry of staleEntries(state, plan, { required, adapters, scope })) {
+      for (const entry of staleEntries(state, plan, { root, required, adapters, scope })) {
         if (reported.has(entry.dest)) continue;
         checks.push({ level: 'warn', code: 'not-selected', path: entry.dest, message: 'installed but no longer selected; run flowkit sync to remove' });
       }
