@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { main } from '../src/cli.mjs';
 import { ADAPTERS } from '../src/adapters/index.mjs';
 import { loadRepo } from '../src/repo.mjs';
-import { preparePlan } from '../src/engine/sync.mjs';
+import { preparePlan, runSync } from '../src/engine/sync.mjs';
 import { runWizard } from '../src/init/wizard.mjs';
 import { SYMLINKS, makeHome, makeRepo, snapshot, tmpDir, withManifest, writeTree } from './helpers.mjs';
 
@@ -362,6 +362,49 @@ test('a re-run pre-fills a saved true selector as all ticked', async () => {
 
   const skillToggle = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Skills');
   assert.deepEqual(skillToggle.items.map((i) => i.selected), [true, true]);
+});
+
+test('init summary keeps required dependency entries out of remove', async (t) => {
+  const source = makeRepo(t);
+  const home = makeHome(t, ['brainstorming']);
+  const project = tmpDir(t);
+  runSync({
+    sourceRoot: source, root: project, home, scope: 'project', targets: ['claude'], mode: 'copy', withDeps: true,
+  });
+  writeTree(project, {
+    '.flowkit/config.json': `${JSON.stringify({
+      version: 1, targets: ['claude'], mode: 'copy', select: { skills: true, agents: true, rules: true },
+    }, null, 2)}\n`,
+  });
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [false],
+    toggle: [targetTicks(['claude']), [true, true, true]],
+  });
+  const result = await run(['init', '--source', source], {
+    cwd: project, home, isTTY: true, prompt: ask,
+  });
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /summary: 0 item\(s\) to add, 0 item\(s\) to remove/, result.stdout);
+  assert.equal(result.stdout.includes('remove .claude/skills/brainstorming'), false, result.stdout);
+});
+
+test('init summary lists dependency links that sync will add after accepting the offer', async (t) => {
+  const source = makeRepo(t);
+  const home = makeHome(t, ['brainstorming']);
+  const project = tmpDir(t);
+  fs.mkdirSync(path.join(project, '.claude'), { recursive: true });
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [false, true],
+    toggle: [targetTicks(['claude']), [true, true, true]],
+  });
+  const result = await run(['init', '--source', source], {
+    cwd: project, home, isTTY: true, prompt: ask,
+  });
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /add \.claude\/skills\/brainstorming/, result.stdout);
+  assert.equal(result.stdout.includes('remove .claude/skills/brainstorming'), false, result.stdout);
 });
 
 test('dependency warnings from planFor appear in the summary and the prompt', async (t) => {

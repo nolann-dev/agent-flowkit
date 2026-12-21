@@ -42,23 +42,35 @@ export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKin
 }
 
 /**
+ * Dependency state entries that are still required and targeted by a selected adapter.
+ * These destinations survive a sync even when the current plan does not list them.
+ */
+export function keptDependencyDests({ state, required = [], adapters = [], scope }) {
+  const keep = new Set();
+  if (scope === undefined) return keep;
+  const candidates = new Set();
+  for (const name of required) {
+    for (const adapter of adapters) {
+      const skillsRoot = adapter.skillsRoot?.(scope);
+      if (skillsRoot) candidates.add(`${skillsRoot}/${name}`);
+    }
+  }
+  for (const entry of state.entries ?? []) {
+    if (entry.dependency === true && candidates.has(entry.dest)) keep.add(entry.dest);
+  }
+  return keep;
+}
+
+/**
  * State entries that the plan no longer wants (deselected items or dropped targets).
  * Dependency entries stay while their skill is required and a selected adapter still
  * targets their destination; otherwise they become stale like any other entry.
  */
 export function staleEntries(state, plan, { root, required = [], adapters = [], scope } = {}) {
   const planned = new Set(plan.ops.map((op) => realDest(root, op.dest, op.kind)));
-  const keepDependencies = new Set();
-  if (scope !== undefined) {
-    for (const name of required) {
-      for (const adapter of adapters) {
-        const skillsRoot = adapter.skillsRoot?.(scope);
-        if (skillsRoot) keepDependencies.add(`${skillsRoot}/${name}`);
-      }
-    }
-  }
+  const keepDependencies = keptDependencyDests({ state, required, adapters, scope });
   return state.entries.filter((e) => !planned.has(realDest(root, e.dest, e.kind))
-    && !(e.dependency === true && keepDependencies.has(e.dest)));
+    && !keepDependencies.has(e.dest));
 }
 
 const REMOVE_STATUS = { removed: 'removed', missing: 'already-missing', modified: 'kept-modified' };

@@ -124,11 +124,6 @@ export async function runWizard({
       mode: existingConfig?.mode ?? 'symlink',
       select,
     };
-    const plan = (await planFor(config, chosenScope)) ?? {};
-    const dests = Array.isArray(plan.dests) ? plan.dests : [];
-    const warnings = Array.isArray(plan.warnings) ? plan.warnings : [];
-    for (const warning of warnings) ask.info(`warning: ${warning}`);
-
     const missing = typeof superpowersMissing === 'function'
       ? (await superpowersMissing(config, chosenScope)) ?? []
       : superpowersMissing ?? [];
@@ -136,6 +131,11 @@ export async function runWizard({
     if (missing.length > 0) {
       withDeps = await ask.confirm(`Install missing superpowers skills (${missing.join(', ')})?`, true);
     }
+
+    const plan = (await planFor(config, chosenScope, withDeps)) ?? {};
+    const dests = Array.isArray(plan.dests) ? plan.dests : [];
+    const warnings = Array.isArray(plan.warnings) ? plan.warnings : [];
+    for (const warning of warnings) ask.info(`warning: ${warning}`);
 
     const stateDests = (stateFor(chosenScope).entries ?? []).map((entry) => entry.dest);
     const planned = new Set(dests);

@@ -10,9 +10,9 @@ import { buildArtifacts, writeDist, checkDist } from './build.mjs';
 import { loadConfig, loadState, flowkitDir } from './state.mjs';
 import { writeFileAtomic } from './fsutil.mjs';
 import { KINDS, parseSelectFlag } from './select.mjs';
-import { preparePlan, runSync } from './engine/sync.mjs';
+import { preparePlan, runSync, keptDependencyDests } from './engine/sync.mjs';
 import { requiredSuperpowers } from './deps.mjs';
-import { discoverSkills, superpowersStatus } from './deps/discover.mjs';
+import { discoverSkills, lackingSkillsByAdapter, superpowersStatus } from './deps/discover.mjs';
 import { detectTargets } from './init/detect.mjs';
 import { createPrompt } from './init/prompt.mjs';
 import { runWizard } from './init/wizard.mjs';
@@ -204,15 +204,33 @@ function initPlanner(ctx) {
       const { missing } = superpowersStatus({
         required, found, adapters: prepared.adapters, scope, root, home: ctx.home,
       });
-      cache.set(key, { prepared, missing });
+      cache.set(key, {
+        prepared,
+        missing,
+        keepDependencies: keptDependencyDests({
+          state, required, adapters: prepared.adapters, scope,
+        }),
+        neededDependencies: lackingSkillsByAdapter({
+          required, adapters: prepared.adapters, root, home: ctx.home, scope, found,
+        }),
+      });
     }
     return cache.get(key);
   };
   return {
-    planFor(config, scope) {
-      const { prepared } = compute(config, scope);
+    planFor(config, scope, withDeps = false) {
+      const {
+        prepared, keepDependencies, neededDependencies,
+      } = compute(config, scope);
+      const dests = new Set(prepared.plan.ops.map((op) => op.dest));
+      for (const dest of keepDependencies) dests.add(dest);
+      if (withDeps) {
+        for (const [adapter, names] of neededDependencies) {
+          for (const name of names) dests.add(`${adapter.skillsRoot(scope)}/${name}`);
+        }
+      }
       return {
-        dests: prepared.plan.ops.map((op) => op.dest),
+        dests: [...dests],
         warnings: [...prepared.warnings, ...prepared.dependencyWarnings],
       };
     },
