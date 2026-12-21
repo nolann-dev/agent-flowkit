@@ -22,7 +22,15 @@
     ]
   },
   "skills": {},
-  "agents": {},
+  "agents": {
+    "researcher": {},
+    "architect": {},
+    "implementer": {},
+    "code-reviewer": {},
+    "qa-verifier": {},
+    "debugger": {},
+    "release-ops": {}
+  },
   "rules": [
     "00-flowkit-core.md",
     "10-code-hygiene.md",

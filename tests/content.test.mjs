@@ -79,7 +79,7 @@ test('router references include gates, escalation and native tool maps', { todo:
   }
 });
 
-test('agent roles have a common structure and stay harness-neutral', { todo: 'Plan 2 Task 5' }, () => {
+test('agent roles have a common structure and stay harness-neutral', () => {
   assert.ok(repo.agents.length > 0);
   for (const { name, body } of repo.agents) {
     checkHeadings(name, body, ['Role', 'Inputs', 'Process', 'Output', 'Boundaries']);
