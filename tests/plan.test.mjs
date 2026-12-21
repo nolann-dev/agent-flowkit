@@ -11,8 +11,8 @@ test('buildPlan merges the shared AGENTS.md block across targets', (t) => {
   const plan = buildPlan({ repo, adapters, scope: 'project' });
   const blocks = plan.ops.filter((o) => o.dest === 'AGENTS.md');
   assert.equal(blocks.length, 1);
-  assert.deepEqual(blocks[0].owners, ['dsh', 'pilot-board', 'codex']);
-  assert.equal(plan.ops.length, 11);
+  assert.deepEqual(blocks[0].owners, ['dsh', 'pilot-board', 'codex', 'cursor', 'opencode']);
+  assert.equal(plan.ops.length, 14);
   assert.equal(plan.notes.length, 1);
 });
 

@@ -2,9 +2,12 @@ import dsh from './dsh.mjs';
 import pilotBoard from './pilot-board.mjs';
 import claude from './claude.mjs';
 import codex from './codex.mjs';
+import cursor from './cursor.mjs';
+import gemini from './gemini.mjs';
+import opencode from './opencode.mjs';
 
-/** Registry order is the order targets are planned in. Plan 3 appends cursor, gemini, opencode. */
-export const ADAPTERS = [dsh, pilotBoard, claude, codex];
+/** Registry order is the order targets are planned in. */
+export const ADAPTERS = [dsh, pilotBoard, claude, codex, cursor, gemini, opencode];
 
 export function adapterNames() {
   return ADAPTERS.map((a) => a.name);

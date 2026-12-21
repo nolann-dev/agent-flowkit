@@ -69,5 +69,7 @@ test('warns about installed items that are no longer selected', (t) => {
     'warn not-selected .agent/agents/demo-agent.md',
     'warn not-selected .claude/agents/demo-agent.md',
     'warn not-selected .codex/agents/demo-agent.toml',
+    'warn not-selected .gemini/agents/demo-agent.md',
+    'warn not-selected .opencode/agents/demo-agent.md',
   ]);
 });

@@ -25,6 +25,7 @@ test('fresh project sync links skills and agents and writes the rules block', (t
   assert.deepEqual(loadState(root).dirs, [
     '.agents', '.agents/skills', '.agent', '.agent/skills', '.agent/agents',
     '.claude', '.claude/skills', '.claude/agents', '.codex', '.codex/agents',
+    '.gemini', '.gemini/agents', '.opencode', '.opencode/agents',
   ]);
   assert.equal(notes.length, 1);
 });
@@ -168,11 +169,12 @@ test('deselected items are removed on the next sync; dry run only lists them', (
   assert.deepEqual(dry.results.filter((r) => r.status === 'remove').map((r) => r.dest).sort(), [
     '.agent/agents/demo-agent.md', '.agent/skills/other-skill', '.agents/skills/other-skill',
     '.claude/agents/demo-agent.md', '.claude/skills/other-skill', '.codex/agents/demo-agent.toml',
-    'AGENTS.md', 'CLAUDE.md',
+    '.gemini/agents/demo-agent.md', '.opencode/agents/demo-agent.md',
+    'AGENTS.md', 'CLAUDE.md', 'GEMINI.md',
   ]);
   assert.ok(fs.existsSync(path.join(root, '.agents/skills/other-skill')), 'dry run removed nothing');
   const real = sync({ select: { skills: { exclude: ['other-skill'] }, agents: false, rules: false } });
-  assert.equal(real.results.filter((r) => r.status === 'removed').length, 8);
+  assert.equal(real.results.filter((r) => r.status === 'removed').length, 11);
   assert.equal(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'), 'mine\n');
   assert.equal(fs.existsSync(path.join(root, '.agent/agents')), false, 'empty flowkit dir pruned');
   assert.ok(fs.existsSync(path.join(root, '.agent/skills/demo-skill')));
