@@ -56,7 +56,7 @@ function readOverlayConfig(dir, issues) {
     issues.push({ file, field: 'root', message: 'must be an object' });
     return null;
   }
-  const config = { file, skills: {}, agents: {} };
+  const config = { file, skills: {}, agents: {}, skillNames: [] };
   for (const kind of ['skills', 'agents']) {
     if (raw[kind] === undefined) continue;
     if (!isObject(raw[kind])) {
@@ -73,14 +73,13 @@ function readOverlayConfig(dir, issues) {
         issues.push({ file, field, message: 'must be an object' });
         continue;
       }
+      if (kind === 'skills') config.skillNames.push(name);
       const cleaned = {};
       let ok = true;
       for (const [key, value] of Object.entries(entry)) {
-        if (kind === 'skills' && key === 'router') {
-          if (typeof value !== 'boolean') {
-            issues.push({ file, field: `${field}.router`, message: 'must be a boolean' });
-            ok = false;
-          } else cleaned.router = value;
+        if (kind === 'skills' && key !== 'uses') {
+          issues.push({ file, field: `${field}.${key}`, message: 'not allowed in overlays' });
+          ok = false;
         } else if (kind === 'skills' && key === 'uses') {
           if (!isObject(value)) {
             issues.push({ file, field: `${field}.uses`, message: 'must be an object' });
@@ -135,6 +134,8 @@ export function applyOverlays(base, overlayRoots) {
   const meta = structuredClone(base.meta ?? {});
   const manifest = base.manifest ? structuredClone(base.manifest) : null;
   const usesSources = new Map();
+  const overlaySkillSources = new Map();
+  const overlaySkillNames = new Set();
   const present = [];
 
   for (const dir of overlayRoots) {
@@ -153,6 +154,7 @@ export function applyOverlays(base, overlayRoots) {
     const s = loadSkills(dir);
     const a = loadAgents(dir);
     const r = loadRules(dir);
+    for (const skill of s.inventory) overlaySkillNames.add(skill.name);
     issues.push(...prefixIssues(dir, s.issues, missingDirIssue('skills')));
     issues.push(...prefixIssues(dir, a.issues, missingDirIssue('agents')));
     issues.push(...prefixIssues(dir, r.issues, missingDirIssue('rules')));
@@ -168,6 +170,11 @@ export function applyOverlays(base, overlayRoots) {
     rules = [...ruleMap.values()].sort(byName);
 
     const config = readOverlayConfig(dir, issues);
+    if (config) {
+      for (const name of config.skillNames) {
+        if (!overlaySkillSources.has(name)) overlaySkillSources.set(name, config.file);
+      }
+    }
     if (config && manifest) {
       for (const [name, entry] of Object.entries(config.skills)) {
         manifest.skills[name] = { ...(manifest.skills[name] ?? {}), ...entry };
@@ -202,6 +209,12 @@ export function applyOverlays(base, overlayRoots) {
       agents: new Set(agents.map((agent) => agent.name)),
       superpowers: new Set(manifest.superpowers.skills),
     };
+    for (const [name, file] of overlaySkillSources) {
+      if (!available.skills.has(name) && !overlaySkillNames.has(name)) {
+        issues.push({ file, field: `skills.${name}`, message: 'has no skill' });
+        delete manifest.skills[name];
+      }
+    }
     for (const [name, file] of usesSources) {
       const uses = manifest.skills[name]?.uses;
       if (!isObject(uses)) continue;

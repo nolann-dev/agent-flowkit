@@ -108,6 +108,43 @@ test('overlay uses names are validated after the merge', (t) => {
   ]);
 });
 
+test('overlay manifest skill entries accept only uses', (t) => {
+  const source = makeRepo(t);
+  const overlay = tmpDir(t);
+  writeTree(overlay, {
+    'skills/extra/SKILL.md': overlaySkill('extra', '# Extra'),
+    'flowkit.overlay.json': JSON.stringify({
+      skills: {
+        extra: {
+          uses: { skills: ['demo-skill'] },
+          router: true,
+          model: 'anything',
+        },
+      },
+    }),
+  });
+  const repo = loadRepo(source, { overlays: [overlay] });
+  const config = path.join(overlay, 'flowkit.overlay.json');
+  assert.deepEqual(issueMessages(repo), [
+    `${config}: skills.extra.router: not allowed in overlays`,
+    `${config}: skills.extra.model: not allowed in overlays`,
+  ]);
+  assert.equal(repo.manifest.skills.extra, undefined);
+});
+
+test('overlay manifest skill entries must name a skill', (t) => {
+  const source = makeRepo(t);
+  const overlay = tmpDir(t);
+  writeTree(overlay, {
+    'flowkit.overlay.json': JSON.stringify({
+      skills: { ghost: { uses: { skills: ['demo-skill'] } } },
+    }),
+  });
+  const repo = loadRepo(source, { overlays: [overlay] });
+  const config = path.join(overlay, 'flowkit.overlay.json');
+  assert.deepEqual(issueMessages(repo), [`${config}: skills.ghost: has no skill`]);
+});
+
 test('an invalid overlay asset gives an issue naming the overlay path', (t) => {
   const source = makeRepo(t);
   const overlay = tmpDir(t);
