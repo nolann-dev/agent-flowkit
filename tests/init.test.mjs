@@ -638,6 +638,18 @@ test('no TTY exits 2 with the sync suggestion', async (t) => {
   assert.match(fallback.stderr, /flowkit sync --targets all \[--skills …\]/);
 });
 
+test('no TTY global hint includes the scope', async (t) => {
+  const source = makeRepo(t);
+  const home = tmpDir(t);
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  const result = await run(['init', '--scope', 'global', '--source', source], {
+    cwd: tmpDir(t), home, isTTY: false,
+  });
+  assert.equal(result.code, 2);
+  assert.equal(result.stderr,
+    'flowkit: init needs an interactive terminal; run: flowkit sync --scope global --targets claude [--skills …]\n');
+});
+
 async function run(argv, io = {}) {
   let stdout = '';
   let stderr = '';

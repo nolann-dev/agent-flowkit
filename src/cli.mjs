@@ -247,7 +247,8 @@ async function cmdInit(values, ctx, log, logErr, io) {
   if (!(io?.isTTY ?? process.stdin.isTTY)) {
     const detected = detectTargets({ root: ctx.root, home: ctx.home, scope: ctx.scope });
     const suggested = detected.length > 0 ? detected.join(',') : 'all';
-    logErr(`flowkit: init needs an interactive terminal; run: flowkit sync --targets ${suggested} [--skills …]`);
+    const scopeFlag = ctx.scope === 'global' ? ' --scope global' : '';
+    logErr(`flowkit: init needs an interactive terminal; run: flowkit sync${scopeFlag} --targets ${suggested} [--skills …]`);
     return 2;
   }
 

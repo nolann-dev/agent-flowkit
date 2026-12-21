@@ -5,10 +5,22 @@ import { loadAgents } from './validate/agents.mjs';
 import { loadRules } from './validate/rules.mjs';
 import { loadMeta } from './meta.mjs';
 import { applyOverlays } from './overlays.mjs';
+import { FlowkitError } from './errors.mjs';
+
+function resolveSourceRoot(sourceRoot) {
+  try {
+    const root = fs.realpathSync(sourceRoot);
+    if (!fs.statSync(root).isDirectory()) throw new Error('not a directory');
+    fs.accessSync(root, fs.constants.R_OK | fs.constants.X_OK);
+    return root;
+  } catch {
+    throw new FlowkitError(`${sourceRoot}: source directory does not exist`);
+  }
+}
 
 /** Load and validate all canonical assets under sourceRoot, then merge overlays in order. */
 export function loadRepo(sourceRoot, { overlays = [] } = {}) {
-  const root = fs.realpathSync(sourceRoot);
+  const root = resolveSourceRoot(sourceRoot);
   const s = loadSkills(root);
   const a = loadAgents(root);
   const r = loadRules(root);

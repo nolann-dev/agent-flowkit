@@ -91,6 +91,21 @@ test('doctor fails before sync; build and build --check', async (t) => {
   assert.deepEqual([check.code, check.stdout], [0, 'dist/ is up to date\n']);
 });
 
+test('a missing or unusable source is a clear error', async (t) => {
+  const project = tmpDir(t);
+  const missing = path.join(project, 'missing-source');
+  const missingResult = await run(['sync', '--targets', 'claude', '--source', missing], { cwd: project });
+  assert.equal(missingResult.code, 1);
+  assert.equal(missingResult.stderr, `flowkit: ${missing}: source directory does not exist\n`);
+  assert.equal(missingResult.stdout, '');
+
+  const file = path.join(project, 'not-a-directory');
+  fs.writeFileSync(file, 'not a repo\n');
+  const fileResult = await run(['sync', '--targets', 'claude', '--source', file], { cwd: project });
+  assert.equal(fileResult.code, 1);
+  assert.equal(fileResult.stderr, `flowkit: ${file}: source directory does not exist\n`);
+});
+
 test('bin: global sync honors HOME', (t) => {
   const source = makeRepo(t);
   const home = tmpDir(t);
