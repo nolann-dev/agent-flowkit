@@ -117,6 +117,7 @@ export async function runWizard({
 
     currentSelect = select;
     const config = {
+      ...existingConfig,
       version: 1,
       targets,
       mode: existingConfig?.mode ?? 'symlink',

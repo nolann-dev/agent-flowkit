@@ -342,6 +342,34 @@ test('dependency warnings from planFor appear in the summary and the prompt', as
   assert.deepEqual(result.summary.add, ['.agents/skills/demo-skill']);
 });
 
+test('a re-run preserves existing config fields the wizard does not own', async () => {
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [false],
+    toggle: [targetTicks(['claude']), [true, true, true]],
+  });
+  const result = await runWizard({
+    ask,
+    repo: REPO,
+    detected: ['claude'],
+    existingConfig: {
+      version: 1,
+      targets: ['claude'],
+      mode: 'symlink',
+      select: { skills: true, agents: true, rules: true },
+      overlays: ['team'],
+      custom: { keep: true },
+    },
+    state: { entries: [] },
+    scope: 'project',
+    planFor: NOOP_PLAN,
+  });
+
+  assert.deepEqual(result.config.overlays, ['team']);
+  assert.deepEqual(result.config.custom, { keep: true });
+  assert.deepEqual(result.config.targets, ['claude']);
+});
+
 test('answering Back at the summary returns to step 3 and keeps earlier prompt answers', async () => {
   const ask = scriptedAsk({
     choose: [0, 1, 0],
