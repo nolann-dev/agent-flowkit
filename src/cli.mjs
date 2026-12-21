@@ -7,9 +7,15 @@ import { FlowkitError } from './errors.mjs';
 import { adapterNames, parseTargetList } from './adapters/index.mjs';
 import { loadRepo, formatIssue } from './repo.mjs';
 import { buildArtifacts, writeDist, checkDist } from './build.mjs';
-import { loadConfig } from './state.mjs';
+import { loadConfig, loadState, flowkitDir } from './state.mjs';
+import { writeFileAtomic } from './fsutil.mjs';
 import { KINDS, parseSelectFlag } from './select.mjs';
-import { runSync } from './engine/sync.mjs';
+import { preparePlan, runSync } from './engine/sync.mjs';
+import { requiredSuperpowers } from './deps.mjs';
+import { discoverSkills, superpowersStatus } from './deps/discover.mjs';
+import { detectTargets } from './init/detect.mjs';
+import { createPrompt } from './init/prompt.mjs';
+import { runWizard } from './init/wizard.mjs';
 import { runUnlink } from './engine/unlink.mjs';
 import { runDoctor } from './engine/doctor.mjs';
 
@@ -18,6 +24,7 @@ export const PACKAGE_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const USAGE = `Usage: flowkit <command> [options]
 
 Commands:
+  init     Interactive setup wizard: detect targets, choose items, write config, sync
   sync     Install or update flowkit assets for the selected targets
   build    Validate assets and compile dist/ (--check verifies without writing)
   doctor   Verify assets and the current installation (--json for tooling)
@@ -59,6 +66,7 @@ const OPTIONS = {
 };
 
 const ALLOWED = {
+  init: ['scope', 'project', 'source'],
   sync: ['scope', 'targets', 'skills', 'agents', 'rules', 'copy', 'with-deps', 'dry-run', 'project', 'source'],
   build: ['check', 'source'],
   doctor: ['scope', 'targets', 'skills', 'agents', 'rules', 'json', 'no-deps', 'project', 'source'],
@@ -77,7 +85,8 @@ function resolveContext(values, { cwd, home, env }) {
   if (scope === 'global' && values.project !== undefined) {
     throw new FlowkitError('--project cannot be combined with --scope global', 2);
   }
-  const root = scope === 'global' ? home : path.resolve(cwd, values.project ?? '.');
+  const projectRoot = path.resolve(cwd, values.project ?? '.');
+  const root = scope === 'global' ? home : projectRoot;
   let config;
   try {
     config = loadConfig(root);
@@ -95,7 +104,9 @@ function resolveContext(values, { cwd, home, env }) {
     strictKinds.push(kind);
   }
   const overlays = (config.overlays ?? []).map((dir) => path.resolve(root, dir));
-  return { scope, root, config, sourceRoot, targets, select, strictKinds, overlays, home, env };
+  return {
+    scope, root, projectRoot, config, sourceRoot, targets, select, strictKinds, overlays, home, env,
+  };
 }
 
 const SYNC_VERBS = {
@@ -109,7 +120,7 @@ const DRY_VERBS = {
   remove: 'would remove',
 };
 
-function cmdSync(values, ctx, log) {
+function cmdSync(values, ctx, log, logErr, io) {
   if (ctx.targets === null) {
     throw new FlowkitError('no targets selected; pass --targets all|<list> or create .flowkit/config.json with "targets"');
   }
@@ -118,7 +129,7 @@ function cmdSync(values, ctx, log) {
   const { results, notes, warnings } = runSync({
     sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets,
     mode, dryRun, select: ctx.select, strictKinds: ctx.strictKinds, overlays: ctx.overlays, home: ctx.home,
-    withDeps: values['with-deps'] ?? false,
+    withDeps: values['with-deps'] ?? false, runGit: io?.runGit,
   });
   const verbs = dryRun ? DRY_VERBS : SYNC_VERBS;
   for (const r of results) log(`${verbs[r.status]} ${r.dest}${r.reason ? ` — ${r.reason}` : ''}`);
@@ -172,7 +183,119 @@ function cmdUnlink(values, ctx, log) {
   return 0;
 }
 
-const COMMANDS = { sync: cmdSync, build: cmdBuild, doctor: cmdDoctor, unlink: cmdUnlink };
+/** Builders for the wizard's plan and missing-superpowers callbacks; cached per selection. */
+function initPlanner(ctx) {
+  const cache = new Map();
+  const rootFor = (scope) => (scope === 'global' ? ctx.home : ctx.projectRoot);
+  const compute = (config, scope) => {
+    const key = JSON.stringify({ scope, targets: config.targets, select: config.select });
+    if (!cache.has(key)) {
+      const root = rootFor(scope);
+      const prepared = preparePlan({
+        sourceRoot: ctx.sourceRoot, scope, targets: config.targets, select: config.select,
+        overlays: ctx.overlays, root,
+      });
+      const state = loadState(root);
+      const managedPaths = new Set(state.entries.map((entry) => path.resolve(root, entry.dest)));
+      const found = discoverSkills({
+        root, home: ctx.home, adapters: prepared.adapters, scope, managedPaths,
+      });
+      const required = requiredSuperpowers(prepared.manifest, prepared.repo);
+      const { missing } = superpowersStatus({
+        required, found, adapters: prepared.adapters, scope, root, home: ctx.home,
+      });
+      cache.set(key, { prepared, missing });
+    }
+    return cache.get(key);
+  };
+  return {
+    planFor(config, scope) {
+      const { prepared } = compute(config, scope);
+      return {
+        dests: prepared.plan.ops.map((op) => op.dest),
+        warnings: [...prepared.warnings, ...prepared.dependencyWarnings],
+      };
+    },
+    superpowersMissing(config, scope) {
+      return compute(config, scope).missing;
+    },
+  };
+}
+
+async function cmdInit(values, ctx, log, logErr, io) {
+  if (!(io?.isTTY ?? process.stdin.isTTY)) {
+    const detected = detectTargets({ root: ctx.root, home: ctx.home, scope: ctx.scope });
+    const suggested = detected.length > 0 ? detected.join(',') : 'all';
+    logErr(`flowkit: init needs an interactive terminal; run: flowkit sync --targets ${suggested} [--skills …]`);
+    return 2;
+  }
+
+  const repo = loadRepo(ctx.sourceRoot, { overlays: ctx.overlays });
+  if (repo.issues.length > 0) {
+    throw new FlowkitError(['validation failed:', ...repo.issues.map((issue) => `  ${formatIssue(issue)}`)].join('\n'));
+  }
+  const detected = {
+    project: detectTargets({ root: ctx.projectRoot, home: ctx.home, scope: 'project' }),
+    global: detectTargets({ root: ctx.home, home: ctx.home, scope: 'global' }),
+  };
+
+  const planner = initPlanner(ctx);
+  const ownPrompt = !io?.prompt;
+  const ask = io?.prompt ?? createPrompt({
+    input: io?.input ?? process.stdin,
+    output: io?.output ?? process.stdout,
+  });
+  let result;
+  try {
+    result = await runWizard({
+      ask,
+      repo,
+      detected,
+      existingConfig: ctx.config,
+      state: (scope) => loadState(scope === 'global' ? ctx.home : ctx.projectRoot),
+      scope: ctx.scope,
+      superpowersMissing: planner.superpowersMissing,
+      planFor: planner.planFor,
+    });
+  } finally {
+    if (ownPrompt) ask.close?.();
+  }
+  if (result.cancelled) {
+    log('nothing changed');
+    return 0;
+  }
+
+  const scope = result.scope ?? ctx.scope;
+  const root = scope === 'global' ? ctx.home : ctx.projectRoot;
+  const { config, summary } = result;
+  log(`summary: ${summary.add.length} item(s) to add, ${summary.remove.length} item(s) to remove`);
+  for (const dest of summary.add) log(`  add ${dest}`);
+  for (const dest of summary.remove) log(`  remove ${dest}`);
+  for (const warning of summary.warnings) log(`warning: ${warning}`);
+
+  const dir = flowkitDir(root);
+  fs.mkdirSync(dir, { recursive: true });
+  writeFileAtomic(path.join(dir, 'config.json'), `${JSON.stringify(config, null, 2)}\n`);
+
+  const syncCtx = {
+    ...ctx,
+    scope,
+    root,
+    config,
+    targets: config.targets,
+    select: { ...config.select },
+    strictKinds: [],
+  };
+  return cmdSync(
+    { copy: config.mode === 'copy', 'with-deps': result.withDeps === true },
+    syncCtx,
+    log,
+    logErr,
+    io,
+  );
+}
+
+const COMMANDS = { init: cmdInit, sync: cmdSync, build: cmdBuild, doctor: cmdDoctor, unlink: cmdUnlink };
 
 const SELECTION_FLAGS = new Set(Object.keys(KINDS).map((kind) => `--${kind}`));
 
@@ -236,7 +359,7 @@ export async function main(argv, io = {}) {
   }
   try {
     const ctx = resolveContext(values, env);
-    return COMMANDS[command](values, ctx, log, logErr);
+    return await COMMANDS[command](values, ctx, log, logErr, io);
   } catch (error) {
     if (!(error instanceof FlowkitError)) throw error;
     logErr(`flowkit: ${error.message}`);

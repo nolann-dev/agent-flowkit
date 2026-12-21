@@ -1,0 +1,548 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { main } from '../src/cli.mjs';
+import { ADAPTERS } from '../src/adapters/index.mjs';
+import { loadRepo } from '../src/repo.mjs';
+import { preparePlan } from '../src/engine/sync.mjs';
+import { runWizard } from '../src/init/wizard.mjs';
+import { makeHome, makeRepo, snapshot, tmpDir, withManifest, writeTree } from './helpers.mjs';
+
+/** Scripted question interface. Every call is recorded; unused answers are an error. */
+function scriptedAsk({ choose = [], confirm = [], toggle = [] } = {}) {
+  const calls = [];
+  const chooseQueue = [...choose];
+  const confirmQueue = [...confirm];
+  const toggleQueue = [...toggle];
+  const next = (queue, label) => {
+    if (queue.length === 0) throw new Error(`unexpected ${label} prompt`);
+    return queue.shift();
+  };
+  return {
+    calls,
+    async choose(question, options, defaultIndex) {
+      calls.push({ type: 'choose', question, options, defaultIndex });
+      return next(chooseQueue, question);
+    },
+    async confirm(question, defaultYes) {
+      calls.push({ type: 'confirm', question, defaultYes });
+      return next(confirmQueue, question);
+    },
+    async toggle(title, items) {
+      calls.push({
+        type: 'toggle',
+        title,
+        items: items.map((item) => ({ ...item })),
+      });
+      return next(toggleQueue, title);
+    },
+    info(text) {
+      calls.push({ type: 'info', text });
+    },
+  };
+}
+
+const REPO = {
+  skills: [
+    { name: 'alpha', description: 'Alpha skill' },
+    { name: 'beta', description: 'Beta skill' },
+  ],
+  agents: [
+    { name: 'agent-a', description: 'Agent A' },
+    { name: 'agent-b', description: 'Agent B' },
+  ],
+  rules: [
+    { name: '00-core.md', content: '# Core\n' },
+    { name: '10-extra.md', content: '# Extra\n' },
+  ],
+};
+
+/** Selection toggles in ADAPTERS registry order, filtered to the scope. */
+function targetTicks(names, scope = 'project') {
+  return ADAPTERS.filter((adapter) => adapter.scopes.includes(scope))
+    .map((adapter) => names.includes(adapter.name));
+}
+
+const NOOP_PLAN = () => ({ dests: [], warnings: [] });
+
+function wizardResult(overrides = {}, planFor = NOOP_PLAN) {
+  const ask = scriptedAsk(overrides);
+  return runWizard({
+    ask,
+    repo: REPO,
+    detected: [],
+    existingConfig: {},
+    state: { entries: [] },
+    scope: 'project',
+    planFor,
+  }).then((result) => ({ result, ask }));
+}
+
+test('first run defaults produce the documented config and pre-tick detected targets', async () => {
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [false],
+    toggle: [targetTicks(['dsh', 'claude']), [true, true, true]],
+  });
+  const result = await runWizard({
+    ask,
+    repo: REPO,
+    detected: ['dsh', 'claude'],
+    existingConfig: {},
+    state: { entries: [] },
+    scope: 'project',
+    planFor: NOOP_PLAN,
+  });
+
+  assert.deepEqual(result.config, {
+    version: 1,
+    targets: ['dsh', 'claude'],
+    mode: 'symlink',
+    select: { skills: true, agents: true, rules: true },
+  });
+  const scope = ask.calls.find((c) => c.type === 'choose' && c.question === 'Install scope');
+  assert.deepEqual(scope.options, ['project', 'global']);
+  assert.equal(scope.defaultIndex, 0);
+  const targets = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Install targets');
+  assert.deepEqual(targets.items.map((i) => i.name), ADAPTERS.map((a) => a.name));
+  assert.deepEqual(targets.items.map((i) => i.selected), targetTicks(['dsh', 'claude']));
+  const kinds = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Install kinds');
+  assert.deepEqual(kinds.items.map((i) => i.name), ['Skills', 'Agents', 'Rules']);
+});
+
+test('customize with future items answers yes and saves exclude lists', async () => {
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [true, true],
+    toggle: [
+      targetTicks(['claude']),
+      [true, true, true],
+      [true, false],
+      [true, true],
+      [false, true],
+    ],
+  });
+  const result = await runWizard({
+    ask,
+    repo: REPO,
+    detected: ['claude'],
+    existingConfig: {},
+    state: { entries: [] },
+    scope: 'project',
+    planFor: NOOP_PLAN,
+  });
+
+  assert.deepEqual(result.config.select, {
+    skills: { exclude: ['beta'] },
+    agents: { exclude: [] },
+    rules: { exclude: ['00-core.md'] },
+  });
+  const skillToggle = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Skills');
+  assert.deepEqual(skillToggle.items, [
+    { name: 'alpha', description: 'Alpha skill', selected: true },
+    { name: 'beta', description: 'Beta skill', selected: true },
+  ]);
+  const ruleToggle = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Rules');
+  assert.deepEqual(ruleToggle.items.map((i) => i.name), ['00-core.md', '10-extra.md']);
+  const future = ask.calls.find((c) => c.type === 'confirm'
+    && c.question === 'Install items added in future flowkit versions automatically?');
+  assert.equal(future.defaultYes, true);
+});
+
+test('customize with future items answers no and saves include lists', async () => {
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [true, false],
+    toggle: [
+      targetTicks(['claude']),
+      [true, true, true],
+      [true, false],
+      [true, true],
+      [false, true],
+    ],
+  });
+  const result = await runWizard({
+    ask,
+    repo: REPO,
+    detected: ['claude'],
+    existingConfig: {},
+    state: { entries: [] },
+    scope: 'project',
+    planFor: NOOP_PLAN,
+  });
+
+  assert.deepEqual(result.config.select, {
+    skills: { include: ['alpha'] },
+    agents: { include: ['agent-a', 'agent-b'] },
+    rules: { include: ['10-extra.md'] },
+  });
+});
+
+test('unticking Agents saves agents: false and skips its item checklist', async () => {
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [true, true],
+    toggle: [
+      targetTicks(['claude']),
+      [true, false, true],
+      [true, true],
+      [true, true],
+    ],
+  });
+  const result = await runWizard({
+    ask,
+    repo: REPO,
+    detected: ['claude'],
+    existingConfig: {},
+    state: { entries: [] },
+    scope: 'project',
+    planFor: NOOP_PLAN,
+  });
+
+  assert.deepEqual(result.config.select, {
+    skills: { exclude: [] },
+    agents: false,
+    rules: { exclude: [] },
+  });
+  assert.equal(ask.calls.some((c) => c.type === 'toggle' && c.title === 'Agents'), false);
+});
+
+test('a dsh-only target run drops Agents with the documented info note', async () => {
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [true, true],
+    toggle: [
+      targetTicks(['dsh']),
+      [true, true, true],
+      [true, true],
+      [true, true],
+    ],
+  });
+  const result = await runWizard({
+    ask,
+    repo: REPO,
+    detected: ['dsh'],
+    existingConfig: {},
+    state: { entries: [] },
+    scope: 'project',
+    planFor: NOOP_PLAN,
+  });
+
+  assert.equal(result.config.select.agents, false);
+  assert.deepEqual(result.config.targets, ['dsh']);
+  assert.equal(ask.calls.some((c) => c.type === 'toggle' && c.title === 'Agents'), false);
+  assert.ok(ask.calls.some((c) => c.type === 'info'
+    && c.text === 'Agents step skipped: none of the selected targets installs agents.'));
+});
+
+test('a re-run pre-ticks the saved selection and the summary removes deselected items', async () => {
+  const repo = {
+    ...REPO,
+    skills: [...REPO.skills, { name: 'gamma', description: 'Gamma skill' }],
+  };
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [true, true],
+    toggle: [
+      targetTicks(['claude']),
+      [true, true, false],
+      [true, false, false],
+      [true, false],
+    ],
+  });
+  const planFor = () => ({
+    dests: ['.claude/skills/alpha', '.claude/agents/agent-a.md'],
+    warnings: [],
+  });
+  const result = await runWizard({
+    ask,
+    repo,
+    detected: [],
+    existingConfig: {
+      version: 1,
+      targets: ['claude'],
+      mode: 'copy',
+      select: {
+        skills: { include: ['alpha', 'beta'] },
+        agents: { include: ['agent-a'] },
+        rules: false,
+      },
+    },
+    state: {
+      entries: [
+        { dest: '.claude/skills/alpha' },
+        { dest: '.claude/skills/beta' },
+        { dest: '.claude/agents/agent-a.md' },
+      ],
+    },
+    scope: 'project',
+    planFor,
+  });
+
+  const targets = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Install targets');
+  assert.deepEqual(targets.items.map((i) => i.selected), targetTicks(['claude']));
+  const kinds = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Install kinds');
+  assert.deepEqual(kinds.items.map((i) => i.name), ['Skills', 'Agents', 'Rules']);
+  const skillToggle = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Skills');
+  assert.deepEqual(skillToggle.items.map((i) => i.name), ['alpha', 'beta', 'gamma']);
+  assert.deepEqual(skillToggle.items.map((i) => i.selected), [true, true, false]);
+  const agentToggle = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Agents');
+  assert.deepEqual(agentToggle.items.map((i) => i.name), ['agent-a', 'agent-b']);
+  assert.deepEqual(agentToggle.items.map((i) => i.selected), [true, false]);
+  assert.deepEqual(result.config.select, {
+    skills: { exclude: ['beta', 'gamma'] },
+    agents: { exclude: ['agent-b'] },
+    rules: false,
+  });
+  assert.equal(result.config.mode, 'copy');
+  assert.deepEqual(result.summary.remove, ['.claude/skills/beta']);
+  assert.deepEqual(result.summary.add, []);
+});
+
+test('dependency warnings from planFor appear in the summary and the prompt', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const repo = loadRepo(source);
+  const planFor = (config, scope) => {
+    const { plan, warnings, dependencyWarnings } = preparePlan({
+      sourceRoot: source,
+      scope,
+      targets: config.targets,
+      select: config.select,
+      root: project,
+    });
+    return { dests: plan.ops.map((op) => op.dest), warnings: [...warnings, ...dependencyWarnings] };
+  };
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [true, true],
+    toggle: [
+      targetTicks(['dsh']),
+      [true, false, false],
+      [true, false],
+    ],
+  });
+  const result = await runWizard({
+    ask,
+    repo,
+    detected: ['dsh'],
+    existingConfig: {},
+    state: { entries: [] },
+    scope: 'project',
+    planFor,
+  });
+
+  assert.equal(result.summary.warnings.length, 2);
+  assert.ok(result.summary.warnings.some((w) => /demo-skill: agent demo-agent is not selected/.test(w)));
+  assert.ok(result.summary.warnings.some((w) => /demo-skill: skill other-skill is not selected/.test(w)));
+  const info = ask.calls.filter((c) => c.type === 'info').map((c) => c.text);
+  assert.ok(info.some((line) => line.includes('demo-skill: agent demo-agent is not selected')));
+  assert.deepEqual(result.summary.add, ['.agents/skills/demo-skill']);
+});
+
+test('answering Back at the summary returns to step 3 and keeps earlier prompt answers', async () => {
+  const ask = scriptedAsk({
+    choose: [0, 1, 0],
+    confirm: [false, false],
+    toggle: [
+      targetTicks(['claude']),
+      [true, true, true],
+      [true, false, true],
+    ],
+  });
+  const result = await runWizard({
+    ask,
+    repo: REPO,
+    detected: ['claude'],
+    existingConfig: {},
+    state: { entries: [] },
+    scope: 'project',
+    planFor: NOOP_PLAN,
+  });
+
+  const chooseCalls = ask.calls.filter((c) => c.type === 'choose');
+  assert.deepEqual(chooseCalls.map((c) => c.question), ['Install scope', 'Proceed?', 'Proceed?']);
+  const firstProceed = ask.calls.findIndex((c) => c.type === 'choose' && c.question === 'Proceed?');
+  assert.equal(ask.calls[firstProceed + 1].type, 'toggle');
+  assert.equal(ask.calls[firstProceed + 1].title, 'Install kinds');
+  assert.deepEqual(ask.calls[firstProceed + 1].items.map((i) => i.selected), [true, true, true]);
+  assert.equal(ask.calls.filter((c) => c.type === 'choose' && c.question === 'Install scope').length, 1);
+  assert.equal(ask.calls.filter((c) => c.type === 'toggle' && c.title === 'Install targets').length, 1);
+  assert.equal(result.config.select.agents, false);
+  const proceed = ask.calls.find((c) => c.type === 'choose' && c.question === 'Proceed?');
+  assert.deepEqual(proceed.options, ['Install', 'Back', 'Cancel']);
+  assert.equal(proceed.defaultIndex, 0);
+});
+
+test('the superpowers offer records withDeps and names the missing skills', async () => {
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [false, false],
+    toggle: [targetTicks(['dsh']), [true, true, true]],
+  });
+  const result = await runWizard({
+    ask,
+    repo: REPO,
+    detected: ['dsh'],
+    existingConfig: {},
+    state: { entries: [] },
+    scope: 'project',
+    superpowersMissing: ['brainstorming', 'writing-plans'],
+    planFor: NOOP_PLAN,
+  });
+  const offer = ask.calls.find((c) => c.type === 'confirm'
+    && c.question.startsWith('Install missing superpowers skills'));
+  assert.equal(offer.question, 'Install missing superpowers skills (brainstorming, writing-plans)?');
+  assert.equal(offer.defaultYes, true);
+  assert.equal(result.withDeps, false);
+});
+
+test('no TTY exits 2 with the sync suggestion', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const home = makeHome(t);
+  fs.mkdirSync(path.join(project, '.claude'), { recursive: true });
+  const result = await run(['init', '--source', source], { cwd: project, home, isTTY: false });
+  assert.equal(result.code, 2);
+  assert.equal(result.stderr,
+    'flowkit: init needs an interactive terminal; run: flowkit sync --targets claude [--skills …]\n');
+  assert.equal(result.stdout, '');
+
+  const bare = tmpDir(t);
+  const fallback = await run(['init', '--source', source], { cwd: bare, home: tmpDir(t), isTTY: false });
+  assert.equal(fallback.code, 2);
+  assert.match(fallback.stderr, /flowkit sync --targets all \[--skills …\]/);
+});
+
+async function run(argv, io = {}) {
+  let stdout = '';
+  let stderr = '';
+  const code = await main(argv, {
+    stdout: (s) => { stdout += s; },
+    stderr: (s) => { stderr += s; },
+    ...io,
+  });
+  return { code, stdout, stderr };
+}
+
+test('init cancel writes nothing and reports that nothing changed', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  fs.mkdirSync(path.join(project, '.claude'), { recursive: true });
+  const ask = scriptedAsk({
+    choose: [0, 2],
+    confirm: [false],
+    toggle: [targetTicks(['claude']), [true, true, true]],
+  });
+  const result = await run(['init', '--source', source], {
+    cwd: project,
+    home: makeHome(t, ['brainstorming']),
+    isTTY: true,
+    prompt: ask,
+  });
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /nothing changed/);
+  assert.equal(fs.existsSync(path.join(project, '.flowkit/config.json')), false);
+  assert.equal(fs.existsSync(path.join(project, '.claude/agents/demo-agent.md')), false);
+});
+
+test('init end to end writes config, installs, and unlink restores the tree', async (t) => {
+  const source = makeRepo(t);
+  const home = makeHome(t, ['brainstorming']);
+  const project = tmpDir(t);
+  writeTree(project, { 'README.md': '# Mine\n' });
+  fs.mkdirSync(path.join(project, '.claude'), { recursive: true });
+  const before = snapshot(project);
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [false],
+    toggle: [targetTicks(['claude']), [true, true, true]],
+  });
+  const result = await run(['init', '--source', source], {
+    cwd: project,
+    home,
+    isTTY: true,
+    prompt: ask,
+  });
+  assert.equal(result.code, 0, result.stderr);
+
+  const configFile = path.join(project, '.flowkit/config.json');
+  assert.deepEqual(JSON.parse(fs.readFileSync(configFile, 'utf8')), {
+    version: 1,
+    targets: ['claude'],
+    mode: 'symlink',
+    select: { skills: true, agents: true, rules: true },
+  });
+  assert.ok(fs.existsSync(path.join(project, '.claude/skills/demo-skill')));
+  assert.ok(fs.existsSync(path.join(project, '.claude/agents/demo-agent.md')));
+  assert.ok(result.stdout.indexOf('summary:') >= 0);
+  assert.ok(result.stdout.indexOf('summary:') < result.stdout.indexOf('created '));
+
+  const unlink = await run(['unlink'], { cwd: project, home });
+  assert.equal(unlink.code, 0, unlink.stderr);
+  const after = snapshot(project);
+  for (const key of Object.keys(after)) {
+    if (key === '.flowkit/' || key.startsWith('.flowkit/')) delete after[key];
+  }
+  assert.deepEqual(after, before);
+  assert.ok(fs.existsSync(configFile));
+});
+
+function git(args, { cwd } = {}) {
+  const result = spawnSync('git', [
+    '-c', 'init.defaultBranch=main',
+    '-c', 'user.name=Flowkit Tests',
+    '-c', 'user.email=flowkit@example.invalid',
+    ...args,
+  ], { cwd, encoding: 'utf8' });
+  if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
+  return result.stdout;
+}
+
+function makeSuperpowersRemote(t, names) {
+  const work = tmpDir(t);
+  git(['init'], { cwd: work });
+  writeTree(work, Object.fromEntries(names.map((name) => [
+    `skills/${name}/SKILL.md`,
+    `---\nname: ${name}\ndescription: Fixture superpowers skill ${name}.\n---\n\n# ${name}\n`,
+  ])));
+  git(['add', '.'], { cwd: work });
+  git(['commit', '-m', 'fixture superpowers'], { cwd: work });
+  git(['tag', 'v7.1.0'], { cwd: work });
+  const bare = path.join(tmpDir(t), 'superpowers.git');
+  git(['clone', '--bare', work, bare], { cwd: work });
+  return { url: `file://${bare}` };
+}
+
+test('init passes the accepted superpowers offer and io.runGit into sync', async (t) => {
+  const remote = makeSuperpowersRemote(t, ['brainstorming', 'writing-plans']);
+  const source = makeRepo(t, withManifest({}, (manifest) => {
+    manifest.superpowers.repo = remote.url;
+    manifest.skills['demo-skill'].uses.superpowers = ['brainstorming', 'writing-plans'];
+  }));
+  const project = tmpDir(t);
+  fs.mkdirSync(path.join(project, '.claude'), { recursive: true });
+  const gitCalls = [];
+  const runGit = (args) => {
+    gitCalls.push(args);
+    return execFileSync('git', args, { stdio: 'pipe', encoding: 'utf8' });
+  };
+  const ask = scriptedAsk({
+    choose: [0, 0],
+    confirm: [false, true],
+    toggle: [targetTicks(['claude']), [true, true, true]],
+  });
+  const result = await run(['init', '--source', source], {
+    cwd: project,
+    home: tmpDir(t),
+    isTTY: true,
+    prompt: ask,
+    runGit,
+  });
+  assert.equal(result.code, 0, result.stderr);
+  assert.ok(gitCalls.some((args) => args[0] === 'clone' && args.includes('v7.1.0')));
+  assert.ok(fs.lstatSync(path.join(project, '.claude/skills/brainstorming')).isSymbolicLink());
+  assert.ok(fs.lstatSync(path.join(project, '.claude/skills/writing-plans')).isSymbolicLink());
+});
