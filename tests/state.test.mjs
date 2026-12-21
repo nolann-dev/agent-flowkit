@@ -31,6 +31,14 @@ test('saving an empty state removes state.json and the empty .flowkit dir', (t) 
   assert.deepEqual(fs.readdirSync(root), []);
 });
 
+test('lastSync alone does not keep state.json or .flowkit', (t) => {
+  const root = tmpDir(t);
+  const state = loadState(root);
+  state.lastSync = { targets: ['claude'], select: {}, scope: 'project' };
+  saveState(root, state);
+  assert.deepEqual(fs.readdirSync(root), []);
+});
+
 test('saving an empty state keeps .flowkit when config.json exists', (t) => {
   const root = tmpDir(t);
   writeTree(root, { '.flowkit/config.json': '{"targets":"all"}' });

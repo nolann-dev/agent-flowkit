@@ -40,6 +40,16 @@ test('sync is idempotent', (t) => {
   assert.deepEqual(snapshot(root), before);
 });
 
+test('sync records the effective desired state in lastSync', (t) => {
+  const { root, sync } = setup(t);
+  sync({ targets: ['claude'], select: { agents: false } });
+  assert.deepEqual(loadState(root).lastSync, {
+    targets: ['claude'],
+    select: { agents: false },
+    scope: 'project',
+  });
+});
+
 test('an unmanaged destination aborts sync with no changes', (t) => {
   const { root, sync } = setup(t);
   writeTree(root, { '.agents/skills/demo-skill/SKILL.md': 'user owned' });

@@ -59,6 +59,53 @@ test('sync uses targets and mode from .flowkit/config.json', async (t) => {
   assert.equal(fs.existsSync(path.join(project, '.agent')), false);
 });
 
+test('doctor uses the targets from the last sync when none are configured', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const home = makeHome(t, []);
+  const sync = await run(['sync', '--targets', 'claude', '--source', source], { cwd: project, home });
+  assert.equal(sync.code, 0, sync.stderr);
+  const doctor = await run(['doctor', '--json', '--source', source], { cwd: project, home });
+  assert.equal(doctor.code, 1);
+  const report = JSON.parse(doctor.stdout);
+  assert.ok(report.checks.some((c) => c.code === 'dependency-missing'));
+});
+
+test('doctor uses the selection recorded by the last sync', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const home = makeHome(t);
+  const sync = await run(['sync', '--targets', 'claude', '--agents', 'none', '--source', source], { cwd: project, home });
+  assert.equal(sync.code, 0, sync.stderr);
+  const doctor = await run(['doctor', '--no-deps', '--source', source], { cwd: project, home });
+  assert.equal(doctor.code, 0, doctor.stdout);
+  assert.match(doctor.stdout, /doctor: ok/);
+});
+
+test('plain sync re-applies the last synced targets', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const home = makeHome(t);
+  const first = await run(['sync', '--targets', 'claude', '--source', source], { cwd: project, home });
+  assert.equal(first.code, 0, first.stderr);
+  fs.rmSync(path.join(project, '.claude/agents/demo-agent.md'));
+  const second = await run(['sync', '--source', source], { cwd: project, home });
+  assert.equal(second.code, 0, second.stderr);
+  assert.match(second.stdout, /created \.claude\/agents\/demo-agent\.md/);
+  assert.equal(fs.existsSync(path.join(project, '.claude/agents/demo-agent.md')), true);
+});
+
+test('unlink removes .flowkit after a flag-only sync', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const home = makeHome(t);
+  const sync = await run(['sync', '--targets', 'claude', '--source', source], { cwd: project, home });
+  assert.equal(sync.code, 0, sync.stderr);
+  const unlink = await run(['unlink'], { cwd: project, home });
+  assert.equal(unlink.code, 0, unlink.stderr);
+  assert.equal(fs.existsSync(path.join(project, '.flowkit')), false);
+});
+
 test('sync errors: no targets, conflicts, unsupported scope', async (t) => {
   const source = makeRepo(t);
   const project = tmpDir(t);

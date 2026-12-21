@@ -148,5 +148,13 @@ export function runSync({
     pruneEmptyDirs(root, state);
     saveState(root, state);
   }
+  if (!dryRun) {
+    state.lastSync = {
+      targets: adapters.map((adapter) => adapter.name),
+      select,
+      scope,
+    };
+    saveState(root, state);
+  }
   return { results, notes: [...overlayNotes, ...plan.notes], warnings: [...warnings, ...dependencies, ...missingWarnings] };
 }

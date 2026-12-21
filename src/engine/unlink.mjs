@@ -8,6 +8,7 @@ import { removeManaged, pruneEmptyDirs } from './remove.mjs';
  */
 export function runUnlink({ root }) {
   const state = loadState(root);
+  delete state.lastSync;
   const results = [];
   for (const entry of [...state.entries].reverse()) {
     results.push({ dest: entry.dest, outcome: removeManaged(root, entry) });

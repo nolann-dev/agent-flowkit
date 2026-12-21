@@ -77,7 +77,7 @@ function readVersion() {
   return JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')).version;
 }
 
-function resolveContext(values, { cwd, home, env }) {
+function resolveContext(values, { cwd, home, env }, command) {
   const scope = values.scope ?? 'project';
   if (scope !== 'project' && scope !== 'global') {
     throw new FlowkitError(`--scope must be project or global, got "${scope}"`, 2);
@@ -95,8 +95,22 @@ function resolveContext(values, { cwd, home, env }) {
   }
   const sourceRoot = path.resolve(cwd, values.source ?? PACKAGE_ROOT);
   const rawTargets = values.targets ?? config.targets;
-  const targets = rawTargets === undefined ? null : Array.isArray(rawTargets) ? rawTargets : parseTargetList(rawTargets);
-  const select = { ...config.select };
+  let targets = rawTargets === undefined ? null : Array.isArray(rawTargets) ? rawTargets : parseTargetList(rawTargets);
+  let select = { ...config.select };
+  if (rawTargets === undefined && (command === 'sync' || command === 'doctor')) {
+    let lastSync;
+    try {
+      ({ lastSync } = loadState(root));
+    } catch (error) {
+      throw new FlowkitError(error.message);
+    }
+    if (lastSync && Array.isArray(lastSync.targets) && lastSync.targets.every((name) => typeof name === 'string')) {
+      targets = lastSync.targets;
+      if (command === 'doctor' && lastSync.select && typeof lastSync.select === 'object' && !Array.isArray(lastSync.select)) {
+        select = { ...lastSync.select };
+      }
+    }
+  }
   const strictKinds = [];
   for (const kind of Object.keys(KINDS)) {
     if (values[kind] === undefined) continue;
@@ -392,7 +406,7 @@ export async function main(argv, io = {}) {
     }
   }
   try {
-    const ctx = resolveContext(values, env);
+    const ctx = resolveContext(values, env, command);
     return await COMMANDS[command](values, ctx, log, logErr, io);
   } catch (error) {
     if (!(error instanceof FlowkitError)) throw error;

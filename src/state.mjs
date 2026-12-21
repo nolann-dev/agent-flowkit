@@ -36,6 +36,8 @@ function readJsonObject(file) {
  *         (entries installed by --with-deps also carry dependency: true)
  *         (dest is POSIX, relative to root)
  *  dirs: directories flowkit created, in creation order (POSIX, relative to root)
+ *  lastSync: { targets, select, scope } from the last non-dry-run sync, where targets are
+ *         resolved adapter names; used as the fallback for plain sync and doctor
  */
 export function loadState(root) {
   const file = path.join(flowkitDir(root), 'state.json');
@@ -47,7 +49,10 @@ export function loadState(root) {
   return state;
 }
 
-/** Persist state; an empty state removes state.json and an empty .flowkit directory. */
+/**
+ * Persist state; entries and dirs are content. lastSync alone is not content, so a state
+ * with no entries and no dirs removes state.json and an empty .flowkit directory.
+ */
 export function saveState(root, state) {
   const dir = flowkitDir(root);
   const file = path.join(dir, 'state.json');

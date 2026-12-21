@@ -27,7 +27,7 @@ The non-interactive form uses `sync`:
 flowkit sync --targets dsh,claude --skills -flow-release --agents none
 ```
 
-With no saved `select`, that installs every skill except `flow-release`, no agents, and all rules for the DSH and Claude Code targets in the current project. `--skills`, `--agents`, and `--rules` each accept `all`, `none`, an include list (`a,b`), or an exclusion list prefixed with `-` (`-a,-b`). Flags override the saved selection for that run only. Without an interactive terminal, `init` exits with code 2 and prints the equivalent `sync` command.
+With no saved `select`, that installs every skill except `flow-release`, no agents, and all rules for the DSH and Claude Code targets in the current project. `--skills`, `--agents`, and `--rules` each accept `all`, `none`, an include list (`a,b`), or an exclusion list prefixed with `-` (`-a,-b`). Flags override the saved selection for that run, and a successful `sync` records the effective targets and selection so `doctor` can check them later and the next plain `sync` reuses the targets. Without an interactive terminal, `init` exits with code 2 and prints the equivalent `sync` command.
 
 ## How it works
 
@@ -119,7 +119,7 @@ Each overlay has the canonical layout (`skills/`, `agents/`, `rules/`, all optio
 
 `flowkit.manifest.json` pins `obra/superpowers` at `v7.1.0` and lists the superpowers skills flowkit may reference. The required peer set is the union of `uses.superpowers` over the selected skills.
 
-- Default `sync` and `doctor` are offline and report missing required skills. `doctor` exits non-zero unless `--no-deps` is used.
+- Default `sync` and `doctor` are offline and report missing required skills. `doctor` exits non-zero unless `--no-deps` is used. Without configured or flagged targets, `doctor` reuses the targets and selection from the last sync, and plain `sync` reuses those targets.
 - `sync --with-deps` installs missing peers. It reuses a suitable existing install in a standard skill root when one is found; otherwise it clones the official repository into `~/.agents/vendor/obra-superpowers`, checks out the pinned tag, and links the missing harnesses to that copy.
 - `init` offers the same install explicitly.
 - Missing peers never block installation. Circles fall back inline and state the limitation.
