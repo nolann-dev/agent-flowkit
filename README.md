@@ -40,7 +40,7 @@ When work changes shape, cycles escalate explicitly. For example, `flow-quick` s
 | Circle | What it does | Human input |
 | --- | --- | --- |
 | `using-flowkit` (router) | Classifies the task into one of the six circles and announces the choice before acting. | None. |
-| `flow-feature` | Full spec-driven flow: `brainstorming` → `using-git-worktrees` → `writing-plans` → `subagent-driven-development` with `implementer` and `test-driven-development` → review with `code-reviewer` → blind QA with `qa-verifier` → `verification-before-completion` → `finishing-a-development-branch`. | Gate 1 (spec if ambiguous, plan approval), Gate 2 (final review/merge), Exception Gate. |
+| `flow-feature` | Full spec-driven flow: `brainstorming` → `writing-plans` → `using-git-worktrees` → `subagent-driven-development` with `implementer` and `test-driven-development` → review with `code-reviewer` → blind QA with `qa-verifier` → `verification-before-completion` → `finishing-a-development-branch`. | Gate 1 (spec if ambiguous, plan approval), Gate 2 (final review/merge), Exception Gate. |
 | `flow-bugfix` | `systematic-debugging` with `debugger` to reproduce and isolate, a failing regression test, a minimal fix with `implementer`, then verification. | No upfront gate; asks an escalation question if the fix changes behavior or a contract. |
 | `flow-quick` | Three-bullet micro-plan and blast-radius statement, a targeted edit with tests, then `verification-before-completion`. | No upfront gate; shows the result and escalates if scope grows. |
 | `flow-research` | Frames questions, runs parallel `researcher` work, and reports options with trade-offs and citations; no production edits. | Final report; may ask one focused question if the target is ambiguous. |
@@ -49,13 +49,13 @@ When work changes shape, cycles escalate explicitly. For example, `flow-quick` s
 
 ## Human gates
 
-Feature work has two planned human touchpoints and one exception gate. Lighter circles add no upfront gate, but all stop at the Exception Gate.
+Feature work has two planned human touchpoints and one exception gate. Every circle stops at the Exception Gate: `flow-bugfix` and `flow-quick` have no upfront gate, `flow-refactor` requires plan approval for multi-file work, `flow-release` requires approval before every irreversible step, and `flow-research` delivers a report.
 
 - **Gate 1 — spec and plan.** Resolve spec ambiguities and get plan approval before any implementation code. A discovery question is limited to one concise question at a time and only when the answer materially changes the outcome.
 - **Gate 2 — finish.** Present the diff summary and QA evidence, then wait for a decision to merge, open a PR, or keep the branch.
 - **Exception Gate — external blockers.** Report a concrete blocker, such as a missing credential, unavailable service, contradictory requirement, or permission or environment failure, and continue only after human input.
 
-A gate is a wait for an answer, not permission to follow an already approved plan. On `dsh-pilot-board`, the board's phases and gates are authoritative: `awaiting_approval` is Gate 1 and `awaiting_review` is Gate 2.
+A gate is a wait for an answer, not permission to follow an already approved plan. On `dsh-pilot-board`, the board's phases and gates are authoritative: Gate 1 is the pilot's asking phase and `awaiting_approval`; `awaiting_review` is Gate 2.
 
 ## Install per harness
 
@@ -113,7 +113,7 @@ Teams can replace or add skills, agents, and rules without forking the repositor
 }
 ```
 
-Each overlay has the canonical layout (`skills/`, `agents/`, `rules/`, all optional). An item with an existing name replaces it; a new name is added. Every item passes the same validation as canonical assets. Overlay items need no manifest entry; add an optional `flowkit.overlay.json` to declare `uses` for new items. `sync` notes each replacement, for example `overlay ./team-flowkit replaces agent code-reviewer`, and selection applies after overlays by name.
+Each overlay has the canonical layout (`skills/`, `agents/`, `rules/`, all optional). An item with an existing name replaces it; a new name is added. Every item passes the same validation as canonical assets. Overlay items need no manifest entry; add an optional `flowkit.overlay.json` to declare `uses` for new items. `sync` notes each replacement, for example `note: overlay /path/to/team-flowkit replaces agent code-reviewer`; the printed path is the resolved absolute overlay path. Selection applies after overlays by name.
 
 ## Superpowers dependencies
 

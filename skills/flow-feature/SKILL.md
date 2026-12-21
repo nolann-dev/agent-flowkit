@@ -57,7 +57,7 @@ Keep each step's output visible to the next step. Do not start a step until the 
 - **Gate 2 — integration.** Present a concise diff summary and the QA evidence: criteria, verdict, and command output. Ask the human to choose merge, PR, or keep the branch. Wait for that choice before integrating.
 - **Exception Gate — external blockers.** Use this gate only for blockers the team cannot remove, such as missing credentials, unavailable infrastructure, or a decision owned by another party. State the blocker, what was tried, and the exact input needed.
 - **A gate waits for an answer.** Do not treat a gate as permission to continue an already-approved plan or to skip a check.
-- **Use the board as authority on dsh-pilot-board.** `awaiting_approval` is Gate 1 and `awaiting_review` is Gate 2. Do not advance while the board shows a waiting state.
+- **Use the board as authority on dsh-pilot-board.** Gate 1 is the pilot's asking phase and `awaiting_approval`; `awaiting_review` is Gate 2. Do not advance while the board shows a waiting state.
 - **Record each gate decision.** Keep the human's answer, the date, and any conditions attached to it in the run record.
 - **Shared gate definitions.** If the `using-flowkit` router is installed, its gates reference has the shared definitions.
 

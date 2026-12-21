@@ -23,6 +23,7 @@ The asset inventory is data, not code: adding, replacing, or removing a skill, a
    - a rule is `rules/<name>.md`.
 2. Add or edit its entry in `flowkit.manifest.json`, including `uses` dependencies.
 3. Run `node bin/flowkit.mjs build` to validate assets and regenerate `dist/`, then run `npm test`.
+4. Mention a new skill in README (the docs test requires every skill to be listed).
 
 Manifest rules:
 
@@ -115,9 +116,9 @@ Reference it from `.flowkit/config.json` (project) or `~/.flowkit/config.json` (
 
 - Overlay paths are relative to the config file's scope root.
 - An item with an existing name replaces the earlier one; a new name is added. Items pass the same validation as canonical assets.
-- Overlay items need no manifest entry. Items without `uses` have no declared dependencies.
+- Overlay items need no manifest entry. Only new overlay items without `uses` have no declared dependencies; a replaced skill keeps the canonical `uses` unless `flowkit.overlay.json` overrides it.
 - Selection applies after overlays, by name.
-- `sync` notes each replacement, for example `overlay ./team-flowkit replaces agent code-reviewer`.
+- `sync` notes each replacement, for example `note: overlay /path/to/team-flowkit replaces agent code-reviewer`. The printed path is the resolved absolute overlay path.
 - `--source <dir>` still replaces the whole canonical repo; overlays are the lightweight alternative.
 
 ## Add a target adapter
@@ -125,8 +126,8 @@ Reference it from `.flowkit/config.json` (project) or `~/.flowkit/config.json` (
 An adapter is one module in `src/adapters/`. Follow the existing modules, such as `src/adapters/dsh.mjs`.
 
 1. Default-export an object with the target `name`, supported `scopes` (`project` and/or `global`), the skill roots the harness `reads`, `installsAgents`, `compilesAgents`, `skillsRoot(scope)`, detection markers `detect` (`{ project, global }` arrays of marker directories relative to the project root or home), environment overrides `envHomes` (`[{ variable, defaultPath }]` with `defaultPath` relative to home), and a `plan({ repo, scope, root })` function. Use empty arrays where a field does not apply. `plan` returns `{ ops, notes }` using the engine's op kinds (for example `install`, `file`, `block`, and `line`). Adapter notes report manual steps.
-2. Add the module to the `ADAPTERS` array in `src/adapters/index.mjs`. The CLI target list, harness detection (`src/init/detect.mjs`), and environment warnings (`src/env.mjs`) are all derived from that registry, so no other table needs updating.
-3. Add tests: planned paths for each supported scope against fixtures, conflict handling, `sync` idempotence, and an `unlink` round-trip. Document the harness paths in `docs/harnesses/` and add a smoke guide in `tests/smoke/`.
+2. Add the module to the `ADAPTERS` array in `src/adapters/index.mjs`. The CLI target list, harness detection (`src/init/detect.mjs`), and environment warnings (`src/env.mjs`) are all derived from that registry, so no other table needs updating. When the target generates agent files, also add the target's meta keys to `TARGETS` in `src/meta.mjs` and a compiler in `src/compile/agents.mjs`.
+3. Add tests: planned paths for each supported scope against fixtures, conflict handling, `sync` idempotence, and an `unlink` round-trip. Update the tests that list adapters, such as `tests/adapters.test.mjs` and `tests/adapters-more.test.mjs`. Document the harness paths in `docs/harnesses/` and add a smoke guide in `tests/smoke/`.
 4. Only add paths verified against the harness's current documentation. A target with no verified write path reports a manual step instead of guessing.
 
 Adapters do not know about selection: selection is applied before any adapter plans.

@@ -58,8 +58,8 @@ Escalate only by announcing it, never silently. Say which circle you are leaving
 - `flow-bugfix` → `flow-feature` or `flow-refactor` when the root cause crosses subsystems or needs a contract change. Use `flow-refactor` if behavior must stay identical.
 - `flow-research` → hand off to an implementation circle when the user wants code. Summarize the findings first, then let the implementation circle own the plan and gates.
 - `flow-refactor` → split out a bug or feature when behavior would change, or stop if the baseline tests cannot go green.
-- `flow-release` → stop and report if preflight fails or an irreversible step is not approved.
-- `flow-feature` → update the spec and plan, then return to Gate 1 when the work exceeds the approved spec.
+- `flow-release` → stop and report if preflight fails, rollback is required, or an irreversible step is not approved.
+- `flow-feature` → update the spec and plan, then return to Gate 1 when the work exceeds the approved spec or a non-trivial ambiguity appears.
 
 Escalation is not failure. It is the correct response to new evidence. If you are unsure which circle to enter, announce the pause and ask instead of guessing.
 

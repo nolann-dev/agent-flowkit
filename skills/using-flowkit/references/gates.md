@@ -47,7 +47,7 @@ silently.
 
 ## dsh-pilot-board mapping
 
-- A pilot's plan approval (awaiting_approval) is Gate 1.
+- Gate 1 is the pilot's asking phase and `awaiting_approval`.
 - A pilot's final review (awaiting_review) is Gate 2.
 - The board's gates are authoritative. flowkit never edits board state, claims, QA reports,
   or model mappings; it reports progress and asks for the human's decision.
