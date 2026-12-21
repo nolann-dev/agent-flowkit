@@ -5,6 +5,8 @@ import { opencodeAgent } from '../compile/agents.mjs';
  * .opencode/agents/<name>.md (project) or ~/.config/opencode/agents/<name>.md, and rules in
  * AGENTS.md (project) or ~/.config/opencode/AGENTS.md.
  */
+const skillsRoot = () => '.agents/skills';
+
 export default {
   name: 'opencode',
   scopes: ['project', 'global'],
@@ -14,8 +16,9 @@ export default {
   },
   installsAgents: true,
   compilesAgents: true,
+  skillsRoot,
   plan({ repo, scope }) {
-    const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `.agents/skills/${s.name}`, isDir: true }));
+    const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `${skillsRoot(scope)}/${s.name}`, isDir: true }));
     const prefix = scope === 'global' ? '.config/opencode' : '.opencode';
     for (const a of repo.agents) {
       ops.push({ kind: 'file', dest: `${prefix}/agents/${a.name}.md`, content: opencodeAgent(a, repo.meta?.[a.name]?.opencode) });

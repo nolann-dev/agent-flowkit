@@ -16,14 +16,17 @@ function readOrNull(file) {
  * Claude Code: skills in .claude/skills, compiled agents in .claude/agents/<name>.md,
  * and rules wired through CLAUDE.md (project) or ~/.claude/CLAUDE.md (global).
  */
+const skillsRoot = () => '.claude/skills';
+
 export default {
   name: 'claude',
   scopes: ['project', 'global'],
   reads: { project: ['.claude/skills'], global: ['.claude/skills'] },
   installsAgents: true,
   compilesAgents: true,
+  skillsRoot,
   plan({ repo, scope, root }) {
-    const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `.claude/skills/${s.name}`, isDir: true }));
+    const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `${skillsRoot(scope)}/${s.name}`, isDir: true }));
     for (const a of repo.agents) {
       ops.push({ kind: 'file', dest: `.claude/agents/${a.name}.md`, content: claudeAgent(a, repo.meta?.[a.name]?.claude) });
     }

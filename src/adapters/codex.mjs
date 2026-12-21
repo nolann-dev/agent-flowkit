@@ -4,14 +4,17 @@ import { codexAgent } from '../compile/agents.mjs';
  * Codex: skills in the shared .agents/skills root, compiled agents in
  * .codex/agents/<name>.toml, and rules in AGENTS.md (project) or ~/.codex/AGENTS.md.
  */
+const skillsRoot = () => '.agents/skills';
+
 export default {
   name: 'codex',
   scopes: ['project', 'global'],
   reads: { project: ['.agents/skills'], global: ['.agents/skills'] },
   installsAgents: true,
   compilesAgents: true,
+  skillsRoot,
   plan({ repo, scope }) {
-    const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `.agents/skills/${s.name}`, isDir: true }));
+    const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `${skillsRoot(scope)}/${s.name}`, isDir: true }));
     for (const a of repo.agents) {
       ops.push({ kind: 'file', dest: `.codex/agents/${a.name}.toml`, content: codexAgent(a, repo.meta?.[a.name]?.codex) });
     }

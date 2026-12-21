@@ -2,6 +2,8 @@
  * Cursor: skills in the shared .agents/skills root; project rules in AGENTS.md.
  * Cursor user rules live only in settings, so global sync only leaves a note.
  */
+const skillsRoot = () => '.agents/skills';
+
 export default {
   name: 'cursor',
   scopes: ['project', 'global'],
@@ -11,8 +13,9 @@ export default {
   },
   installsAgents: false,
   compilesAgents: false,
+  skillsRoot,
   plan({ repo, scope }) {
-    const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `.agents/skills/${s.name}`, isDir: true }));
+    const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `${skillsRoot(scope)}/${s.name}`, isDir: true }));
     const notes = [];
     if (repo.rulesBlock) {
       if (scope === 'global') {

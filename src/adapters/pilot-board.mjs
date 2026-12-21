@@ -4,14 +4,17 @@
  * The board rejects symlinked agent files, so agents are always written as regular,
  * hash-tracked files (op kind 'file') carrying the canonical bytes, even in symlink mode.
  */
+const skillsRoot = () => '.agent/skills';
+
 export default {
   name: 'pilot-board',
   scopes: ['project'],
   reads: { project: ['.agent/skills'], global: [] },
   installsAgents: true,
   compilesAgents: false,
+  skillsRoot,
   plan({ repo }) {
-    const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `.agent/skills/${s.name}`, isDir: true }));
+    const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `${skillsRoot()}/${s.name}`, isDir: true }));
     for (const a of repo.agents) {
       ops.push({ kind: 'file', dest: `.agent/agents/${a.name}.md`, content: a.content });
     }

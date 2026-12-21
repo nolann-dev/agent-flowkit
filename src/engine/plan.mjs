@@ -15,6 +15,14 @@ function sameOp(a, b) {
   return a.kind === b.kind && a.src === b.src && a.content === b.content && a.isDir === b.isDir;
 }
 
+function mergeOp(byDest, op, owner) {
+  const prev = byDest.get(op.dest);
+  if (!prev) byDest.set(op.dest, { ...op, owners: [owner] });
+  else if (!sameOp(prev, op)) {
+    throw new FlowkitError(`targets ${prev.owners.join(', ')} and ${owner} disagree about ${op.dest}`);
+  } else prev.owners.push(owner);
+}
+
 /**
  * Merge every adapter's ops into one list keyed by dest. Identical ops from several
  * adapters (e.g. the shared AGENTS.md block) merge their `owners`; differing ops for the
@@ -28,12 +36,21 @@ export function buildPlan({ repo, adapters, scope, root }) {
     notes.push(...result.notes);
     for (const op of result.ops) {
       if (op.kind === 'install') assertInside(repo.roots ?? [repo.root], op.src);
-      const prev = byDest.get(op.dest);
-      if (!prev) byDest.set(op.dest, { ...op, owners: [adapter.name] });
-      else if (!sameOp(prev, op)) {
-        throw new FlowkitError(`targets ${prev.owners.join(', ')} and ${adapter.name} disagree about ${op.dest}`);
-      } else prev.owners.push(adapter.name);
+      mergeOp(byDest, op, adapter.name);
     }
   }
   return { ops: [...byDest.values()], notes };
+}
+
+/**
+ * Merge extra install ops into an existing plan, allowing sources under `allowedRoots`
+ * only for these ops. Dedupes by dest with the same conflict rules as buildPlan.
+ */
+export function addPlanOps(plan, { ops, owner, allowedRoots }) {
+  const byDest = new Map(plan.ops.map((op) => [op.dest, op]));
+  for (const op of ops) {
+    if (op.kind === 'install') assertInside(allowedRoots, op.src);
+    mergeOp(byDest, op, owner);
+  }
+  plan.ops = [...byDest.values()];
 }

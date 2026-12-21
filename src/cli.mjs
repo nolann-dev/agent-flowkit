@@ -30,6 +30,7 @@ Options:
   --agents <sel>           Which agents: same forms as --skills
   --rules <sel>            Which rule files: same forms as --skills
   --copy                   Copy files instead of creating symlinks
+  --with-deps              sync: install missing superpowers (pinned tag)
   --dry-run                Show what sync would change; write nothing
   --check                  build: fail if dist/ is missing or stale
   --json                   doctor: print a JSON report
@@ -46,6 +47,7 @@ const OPTIONS = {
   agents: { type: 'string' },
   rules: { type: 'string' },
   copy: { type: 'boolean' },
+  'with-deps': { type: 'boolean' },
   'dry-run': { type: 'boolean' },
   check: { type: 'boolean' },
   json: { type: 'boolean' },
@@ -57,7 +59,7 @@ const OPTIONS = {
 };
 
 const ALLOWED = {
-  sync: ['scope', 'targets', 'skills', 'agents', 'rules', 'copy', 'dry-run', 'project', 'source'],
+  sync: ['scope', 'targets', 'skills', 'agents', 'rules', 'copy', 'with-deps', 'dry-run', 'project', 'source'],
   build: ['check', 'source'],
   doctor: ['scope', 'targets', 'skills', 'agents', 'rules', 'json', 'no-deps', 'project', 'source'],
   unlink: ['scope', 'project'],
@@ -116,6 +118,7 @@ function cmdSync(values, ctx, log) {
   const { results, notes, warnings } = runSync({
     sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets,
     mode, dryRun, select: ctx.select, strictKinds: ctx.strictKinds, overlays: ctx.overlays, home: ctx.home,
+    withDeps: values['with-deps'] ?? false,
   });
   const verbs = dryRun ? DRY_VERBS : SYNC_VERBS;
   for (const r of results) log(`${verbs[r.status]} ${r.dest}${r.reason ? ` — ${r.reason}` : ''}`);
