@@ -1,0 +1,76 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { hashPath, sha256, lstatOrNull, linkPointsTo } from '../fsutil.mjs';
+import { currentBlock } from '../rules/block.mjs';
+import { loadRepo, formatIssue } from '../repo.mjs';
+import { loadState } from '../state.mjs';
+import { FlowkitError } from '../errors.mjs';
+import { preparePlan, staleEntries } from './sync.mjs';
+import { preflight } from './preflight.mjs';
+
+/** Integrity of one state entry. Returns null when healthy, else { code, message }. */
+function checkEntry(root, entry) {
+  const abs = path.join(root, entry.dest);
+  const st = lstatOrNull(abs);
+  if (!st) return { code: 'missing', message: 'managed item is missing; run flowkit sync' };
+  if (entry.kind === 'link') {
+    if (!st.isSymbolicLink() || !linkPointsTo(abs, entry.src)) return { code: 'modified', message: 'managed link was replaced or retargeted' };
+    if (!fs.existsSync(abs)) return { code: 'broken-link', message: `link target ${entry.src} does not exist` };
+    return null;
+  }
+  if (entry.kind === 'copy' || entry.kind === 'file') {
+    return st.isSymbolicLink() || hashPath(abs) !== entry.hash ? { code: 'modified', message: 'managed copy was edited' } : null;
+  }
+  const block = currentBlock(fs.readFileSync(abs, 'utf8'));
+  if (block === null) return { code: 'missing', message: 'flowkit block is missing or its markers are broken' };
+  return sha256(block) !== entry.hash ? { code: 'modified', message: 'managed block was edited' } : null;
+}
+
+const PREFLIGHT_CHECKS = {
+  create: { level: 'error', code: 'not-installed', message: 'not installed; run flowkit sync' },
+  update: { level: 'warn', code: 'outdated', message: 'out of date; run flowkit sync' },
+};
+
+/**
+ * Verify assets and the installation under root against the desired state (targets +
+ * select). When targets is null only recorded state is checked.
+ * Returns { ok, checks: [{ level: 'error'|'warn', code, path?, message }] }.
+ */
+export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', select = {}, strictKinds = [] }) {
+  const checks = [];
+  const repo = loadRepo(sourceRoot);
+  for (const issue of repo.issues) checks.push({ level: 'error', code: 'invalid-asset', message: formatIssue(issue) });
+  const reported = new Set();
+  const state = loadState(root);
+  for (const entry of state.entries) {
+    const problem = checkEntry(root, entry);
+    if (problem) {
+      checks.push({ level: 'error', path: entry.dest, ...problem });
+      reported.add(entry.dest);
+    }
+  }
+  if (targets !== null && repo.issues.length === 0) {
+    try {
+      const { plan, warnings } = preparePlan({ sourceRoot, scope, targets, select, strictKinds });
+      for (const message of warnings) checks.push({ level: 'warn', code: 'selection', message });
+      for (const item of preflight({ root, plan, state, mode })) {
+        if (reported.has(item.op.dest)) continue;
+        if (item.status === 'conflict') {
+          checks.push({ level: 'error', code: 'conflict', path: item.op.dest, message: item.reason });
+        } else if (item.status === 'modified') {
+          checks.push({ level: 'error', code: 'modified', path: item.op.dest, message: item.reason });
+        } else if (PREFLIGHT_CHECKS[item.status]) {
+          checks.push({ path: item.op.dest, ...PREFLIGHT_CHECKS[item.status] });
+        }
+      }
+      for (const entry of staleEntries(state, plan)) {
+        if (reported.has(entry.dest)) continue;
+        checks.push({ level: 'warn', code: 'not-selected', path: entry.dest, message: 'installed but no longer selected; run flowkit sync to remove' });
+      }
+    } catch (error) {
+      if (!(error instanceof FlowkitError)) throw error;
+      checks.push({ level: 'error', code: 'plan', message: error.message });
+    }
+  }
+  return { ok: checks.every((c) => c.level !== 'error'), checks };
+}

@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { runSync } from '../src/engine/sync.mjs';
+import { runDoctor } from '../src/engine/doctor.mjs';
+import { makeRepo, tmpDir, writeTree } from './helpers.mjs';
+
+function setup(t) {
+  const sourceRoot = makeRepo(t);
+  const root = tmpDir(t);
+  const opts = { sourceRoot, root, scope: 'project', targets: 'all', mode: 'symlink' };
+  return { sourceRoot, root, opts };
+}
+
+const codes = (r) => r.checks.map((c) => `${c.level} ${c.code} ${c.path ?? ''}`.trim());
+
+test('a fresh sync is healthy', (t) => {
+  const { opts } = setup(t);
+  runSync(opts);
+  assert.deepEqual(runDoctor(opts), { ok: true, checks: [] });
+});
+
+test('reports items that are not installed', (t) => {
+  const { opts } = setup(t);
+  const r = runDoctor(opts);
+  assert.equal(r.ok, false);
+  assert.ok(codes(r).includes('error not-installed AGENTS.md'));
+});
+
+test('reports broken links, modified blocks, and outdated items', (t) => {
+  const { sourceRoot, root, opts } = setup(t);
+  runSync(opts);
+  fs.rmSync(path.join(sourceRoot, 'skills/other-skill'), { recursive: true });
+  writeTree(sourceRoot, { 'rules/10-extra.md': '# Extra\n\nNew text.\n' });
+  const r1 = runDoctor({ ...opts, targets: null });
+  assert.deepEqual(codes(r1), ['error broken-link .agents/skills/other-skill', 'error broken-link .agent/skills/other-skill']);
+  const r2 = runDoctor(opts);
+  assert.ok(codes(r2).includes('warn outdated AGENTS.md'));
+  const agents = path.join(root, 'AGENTS.md');
+  fs.writeFileSync(agents, fs.readFileSync(agents, 'utf8').replace('# Core', '# Hacked'));
+  assert.ok(codes(runDoctor(opts)).includes('error modified AGENTS.md'));
+});
+
+test('reports invalid assets and bad targets', (t) => {
+  const sourceRoot = makeRepo(t, { 'rules/50-empty.md': '' });
+  const root = tmpDir(t);
+  const r = runDoctor({ sourceRoot, root, scope: 'project', targets: 'all' });
+  assert.deepEqual(codes(r), ['error invalid-asset']);
+  const good = makeRepo(t);
+  const r2 = runDoctor({ sourceRoot: good, root, scope: 'global', targets: ['pilot-board'] });
+  assert.deepEqual(codes(r2), ['error plan']);
+});
+
+test('warns about installed items that are no longer selected', (t) => {
+  const { opts } = setup(t);
+  runSync(opts);
+  const r = runDoctor({ ...opts, select: { agents: false } });
+  assert.equal(r.ok, true);
+  assert.deepEqual(codes(r), ['warn not-selected .agent/agents/demo-agent.md']);
+});
