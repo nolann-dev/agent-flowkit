@@ -82,7 +82,7 @@ Plan 1 is deliberately extensible: Plan 3 adds adapters to `src/adapters/index.m
 - Test: `tests/fsutil.test.mjs`
 
 **Interfaces:**
-- Produces: `sha256(data): string`, `byName(a, b): number`, `listFiles(dir): string[]` (sorted POSIX relative paths), `hashPath(p): string` (file or directory tree), `lstatOrNull(p): fs.Stats|null`, `linkPointsTo(linkPath, target): boolean`, `writeFileAtomic(file, content): void`, `copyDir(src, dest): void`.
+- Produces: `sha256(data): string`, `byName(a, b): number`, `listFiles(dir): string[]` (sorted POSIX relative paths), `hashPath(p): string` (file or directory tree), `lstatOrNull(p): fs.Stats|null`, `linkPointsTo(linkPath, target): boolean`, `writeFileAtomic(file, content): void`, `copyDir(src, dest): void`, `writeTarget(p): string` (a symlink to an existing file resolves to its target, so in-place edits of a symlinked `AGENTS.md` keep the user's link).
 - Produces (tests): `tmpDir(t)`, `writeTree(root, tree)`, `snapshot(root)`, `VALID_REPO`, `makeRepo(t, overrides)` where an override value of `null` omits that file.
 
 - [ ] **Step 1: Create package metadata and repo hygiene files**
@@ -234,7 +234,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { hashPath, sha256, writeFileAtomic, copyDir, linkPointsTo, lstatOrNull } from '../src/fsutil.mjs';
+import { hashPath, sha256, writeFileAtomic, copyDir, linkPointsTo, lstatOrNull, writeTarget } from '../src/fsutil.mjs';
 import { tmpDir, writeTree } from './helpers.mjs';
 
 test('hashPath hashes files by content', (t) => {
@@ -274,6 +274,16 @@ test('linkPointsTo and lstatOrNull', (t) => {
   assert.equal(linkPointsTo(path.join(dir, 'link'), path.join(dir, 'other')), false);
   assert.equal(lstatOrNull(path.join(dir, 'missing')), null);
   assert.equal(lstatOrNull(path.join(dir, 'link')).isSymbolicLink(), true);
+});
+
+test('writeTarget follows a symlink to an existing file, otherwise returns the path', (t) => {
+  const dir = tmpDir(t);
+  writeTree(dir, { 'shared/RULES.md': 'x' });
+  fs.symlinkSync(path.join(dir, 'shared/RULES.md'), path.join(dir, 'AGENTS.md'));
+  fs.symlinkSync(path.join(dir, 'missing.md'), path.join(dir, 'dangling.md'));
+  assert.equal(writeTarget(path.join(dir, 'AGENTS.md')), path.join(dir, 'shared/RULES.md'));
+  assert.equal(writeTarget(path.join(dir, 'dangling.md')), path.join(dir, 'dangling.md'));
+  assert.equal(writeTarget(path.join(dir, 'plain.md')), path.join(dir, 'plain.md'));
 });
 ```
 
@@ -342,6 +352,15 @@ export function writeFileAtomic(file, content) {
   fs.renameSync(tmp, file);
 }
 
+/**
+ * Path to write when updating a file in place: a symlink to an existing file resolves to
+ * its target, so the user's link survives (rename would replace the link with a file).
+ */
+export function writeTarget(p) {
+  const st = lstatOrNull(p);
+  return st?.isSymbolicLink() && fs.existsSync(p) ? fs.realpathSync(p) : p;
+}
+
 export function copyDir(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
   for (const rel of listFiles(src)) {
@@ -355,7 +374,7 @@ export function copyDir(src, dest) {
 - [ ] **Step 6: Run test to verify it passes**
 
 Run: `node --test tests/fsutil.test.mjs`
-Expected: PASS, 5 tests.
+Expected: PASS, 6 tests.
 
 - [ ] **Step 7: Commit**
 
@@ -1438,7 +1457,7 @@ git commit -m "feat: selection of skills, agents, and rules"
 
 **Interfaces:**
 - Consumes: `writeFileAtomic`, `validateSelect`.
-- Produces: `MODES = ['symlink', 'copy']`, `flowkitDir(root)`, `loadState(root) → { version: 1, entries, dirs }`, `saveState(root, state)` (an empty state deletes `state.json` and an empty `.flowkit/`), `findEntry(state, dest) → entry|null`, `putEntry(state, entry)`, `dropEntry(state, dest)`, `loadConfig(root) → { version?, targets?: 'all'|string[], mode?: 'symlink'|'copy', select? }` (throws `Error` with the file path on invalid content).
+- Produces: `MODES = ['symlink', 'copy']`, `flowkitDir(root)`, `loadState(root) → { version: 1, entries, dirs }`, `saveState(root, state)` (an empty state deletes `state.json` and an empty `.flowkit/`), `findEntry(state, dest) → entry|null`, `putEntry(state, entry)`, `dropEntry(state, dest)`, `loadConfig(root) → { version?, targets?: 'all'|string[], mode?: 'symlink'|'copy', select? }`. Both loaders throw an `Error` whose message starts with the file path for invalid JSON, a non-object, or invalid content.
 - Entry shapes (dest is POSIX, relative to the scope root): `{ kind: 'link', dest, src }`, `{ kind: 'copy', dest, src, hash }`, `{ kind: 'file', dest, hash }`, `{ kind: 'block', dest, hash, sep, createdFile }`.
 
 - [ ] **Step 1: Write the failing test**
@@ -1490,6 +1509,8 @@ test('loadState rejects corrupt state', (t) => {
   const root = tmpDir(t);
   writeTree(root, { '.flowkit/state.json': '{"version":2}' });
   assert.throws(() => loadState(root), /unsupported or corrupt state file/);
+  writeTree(root, { '.flowkit/state.json': '{not json' });
+  assert.throws(() => loadState(root), (e) => e.message.startsWith(path.join(root, '.flowkit/state.json') + ': invalid JSON:'));
 });
 
 test('loadConfig validates mode and targets', (t) => {
@@ -1505,6 +1526,10 @@ test('loadConfig validates mode and targets', (t) => {
   assert.throws(() => loadConfig(root), /select\.skills: must have exactly one key/);
   writeTree(root, { '.flowkit/config.json': '{"select":{"skills":{"exclude":["x"]},"rules":false}}' });
   assert.deepEqual(loadConfig(root).select, { skills: { exclude: ['x'] }, rules: false });
+  writeTree(root, { '.flowkit/config.json': 'null' });
+  assert.throws(() => loadConfig(root), /config\.json: must contain a JSON object/);
+  writeTree(root, { '.flowkit/config.json': '{"targets":' });
+  assert.throws(() => loadConfig(root), /config\.json: invalid JSON:/);
 });
 ```
 
@@ -1533,6 +1558,20 @@ function emptyState() {
   return { version: 1, entries: [], dirs: [] };
 }
 
+/** Parse a JSON object file; errors name the file. */
+function readJsonObject(file) {
+  let value;
+  try {
+    value = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new Error(`${file}: invalid JSON: ${error.message}`);
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`${file}: must contain a JSON object`);
+  }
+  return value;
+}
+
 /**
  * State lists everything flowkit created under `root`:
  *  entries: { kind: 'link', dest, src } | { kind: 'copy', dest, src, hash } | { kind: 'file', dest, hash }
@@ -1542,7 +1581,7 @@ function emptyState() {
 export function loadState(root) {
   const file = path.join(flowkitDir(root), 'state.json');
   if (!fs.existsSync(file)) return emptyState();
-  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const state = readJsonObject(file);
   if (state.version !== 1 || !Array.isArray(state.entries) || !Array.isArray(state.dirs)) {
     throw new Error(`${file}: unsupported or corrupt state file`);
   }
@@ -1580,7 +1619,7 @@ export function dropEntry(state, dest) {
 export function loadConfig(root) {
   const file = path.join(flowkitDir(root), 'config.json');
   if (!fs.existsSync(file)) return {};
-  const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const config = readJsonObject(file);
   if (config.mode !== undefined && !MODES.includes(config.mode)) {
     throw new Error(`${file}: mode must be one of ${MODES.join(', ')}`);
   }
@@ -1955,12 +1994,13 @@ Expected: FAIL with `Cannot find module '.../src/engine/remove.mjs'`.
 ```js
 import fs from 'node:fs';
 import path from 'node:path';
-import { hashPath, sha256, lstatOrNull, linkPointsTo, writeFileAtomic } from '../fsutil.mjs';
+import { hashPath, sha256, lstatOrNull, linkPointsTo, writeFileAtomic, writeTarget } from '../fsutil.mjs';
 import { inspectBlock, removeBlock } from '../rules/block.mjs';
 
 /**
  * Remove one managed entry only if it is still exactly what flowkit wrote.
  * Returns 'removed' | 'missing' | 'modified' (modified items are left on disk).
+ * Block files are edited through a symlink, never replacing or deleting the link itself.
  */
 export function removeManaged(root, entry) {
   const abs = path.join(root, entry.dest);
@@ -1982,8 +2022,8 @@ export function removeManaged(root, entry) {
   if (found.status === 'conflict') return 'modified';
   if (sha256(text.slice(found.block.start, found.block.end)) !== entry.hash) return 'modified';
   const next = removeBlock(text, entry.sep);
-  if (next === '' && entry.createdFile) fs.unlinkSync(abs);
-  else writeFileAtomic(abs, next);
+  if (next === '' && entry.createdFile && !st.isSymbolicLink()) fs.unlinkSync(abs);
+  else writeFileAtomic(writeTarget(abs), next);
   return 'removed';
 }
 
@@ -2250,7 +2290,7 @@ Expected: FAIL with `Cannot find module '.../src/engine/sync.mjs'`.
 ```js
 import fs from 'node:fs';
 import path from 'node:path';
-import { hashPath, sha256, lstatOrNull, linkPointsTo } from '../fsutil.mjs';
+import { hashPath, sha256, lstatOrNull, linkPointsTo, writeTarget } from '../fsutil.mjs';
 import { inspectBlock } from '../rules/block.mjs';
 import { findEntry } from '../state.mjs';
 
@@ -2293,7 +2333,8 @@ function classifyFile(abs, op, entry) {
 }
 
 function classifyBlock(abs, op, entry) {
-  const st = lstatOrNull(abs);
+  // A symlinked instruction file (e.g. AGENTS.md → shared rules) is patched through the link.
+  const st = lstatOrNull(writeTarget(abs));
   if (!st) return { status: 'create' };
   if (!st.isFile()) return { status: 'conflict', reason: 'is not a regular file' };
   const text = fs.readFileSync(abs, 'utf8');
@@ -2352,7 +2393,7 @@ export function preflight({ root, plan, state, mode }) {
 import fs from 'node:fs';
 import path from 'node:path';
 import { FlowkitError } from '../errors.mjs';
-import { copyDir, hashPath, sha256, lstatOrNull, writeFileAtomic } from '../fsutil.mjs';
+import { copyDir, hashPath, sha256, lstatOrNull, writeFileAtomic, writeTarget } from '../fsutil.mjs';
 import { upsertBlock } from '../rules/block.mjs';
 import { putEntry, saveState } from '../state.mjs';
 
@@ -2403,7 +2444,7 @@ function writeFile(abs, op) {
 function writeBlock(abs, op, prev) {
   const before = lstatOrNull(abs) ? fs.readFileSync(abs, 'utf8') : null;
   const { text, sep } = upsertBlock(before, op.content);
-  writeFileAtomic(abs, text);
+  writeFileAtomic(writeTarget(abs), text);
   const prevBlock = prev?.kind === 'block' ? prev : null;
   return {
     kind: 'block',
@@ -2605,6 +2646,19 @@ test('unlink leaves an edited rules block in place', (t) => {
   assert.equal(results.find((r) => r.dest === 'AGENTS.md').outcome, 'modified');
   assert.match(fs.readFileSync(file, 'utf8'), /Edited\./);
 });
+
+test('a symlinked AGENTS.md keeps its link; the block goes into the link target', (t) => {
+  const sourceRoot = makeRepo(t);
+  const root = tmpDir(t);
+  writeTree(root, { 'shared/RULES.md': '# Shared\n' });
+  fs.symlinkSync('shared/RULES.md', path.join(root, 'AGENTS.md'));
+  const before = snapshot(root);
+  runSync({ sourceRoot, root, scope: 'project', targets: ['dsh'], mode: 'symlink' });
+  assert.equal(fs.lstatSync(path.join(root, 'AGENTS.md')).isSymbolicLink(), true);
+  assert.match(fs.readFileSync(path.join(root, 'shared/RULES.md'), 'utf8'), /^# Shared\n\n<!-- flowkit:start -->/);
+  runUnlink({ root });
+  assert.deepEqual(snapshot(root), before);
+});
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -2643,7 +2697,7 @@ export function runUnlink({ root }) {
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `node --test tests/unlink.test.mjs`
-Expected: PASS, 6 tests (byte-for-byte restore in both symlink and copy modes).
+Expected: PASS, 7 tests (byte-for-byte restore in both symlink and copy modes, and a symlinked `AGENTS.md` keeps its link).
 
 - [ ] **Step 5: Commit**
 
@@ -3346,7 +3400,7 @@ Expected: PASS, 7 tests.
 - [ ] **Step 6: Run the full suite**
 
 Run: `npm test`
-Expected: PASS, 93 tests, 0 failures.
+Expected: PASS, 95 tests, 0 failures.
 
 - [ ] **Step 7: Manual smoke check**
 
@@ -3370,7 +3424,7 @@ git commit -m "feat: flowkit CLI with sync, build, doctor, unlink, and selection
 
 ## Final verification
 
-- [ ] `npm test` passes on Node 20 and on the newest local Node (93 tests, 0 failures). Use `npx -y node@20 --test` to check the version floor.
+- [ ] `npm test` passes on Node 20 and on the newest local Node (95 tests, 0 failures). Use `npx -y node@20 --test` to check the version floor.
 - [ ] `npm pack --dry-run` lists only `bin/`, `src/`, `README.md` (if present), `LICENSE`, and `package.json`. The asset directories and `dist/` are absent until Plan 2.
 - [ ] `grep -rn "from '[^.n]" src bin` prints nothing. Every import is relative (`./`, `../`) or a `node:` builtin, so the package has no runtime dependencies.
 
