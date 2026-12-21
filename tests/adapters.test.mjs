@@ -25,6 +25,16 @@ test('adapters plan no block when no rules are selected', (t) => {
   assert.equal(pilotBoard.plan({ repo, scope: 'project' }).ops.some((o) => o.kind === 'block'), false);
 });
 
+test('dsh and pilot-board declare read roots and agent installation', () => {
+  assert.deepEqual(dsh.reads, {
+    project: ['.dsh/skills', '.agents/skills'],
+    global: ['.dsh/skills', '.agents/skills'],
+  });
+  assert.equal(dsh.installsAgents, false);
+  assert.deepEqual(pilotBoard.reads, { project: ['.agent/skills'], global: [] });
+  assert.equal(pilotBoard.installsAgents, true);
+});
+
 test('pilot-board plans .agent skills, strict agents, AGENTS.md, and a model-mapping note', (t) => {
   const repo = loadRepo(makeRepo(t));
   const { ops, notes } = pilotBoard.plan({ repo, scope: 'project' });
@@ -37,10 +47,10 @@ test('pilot-board plans .agent skills, strict agents, AGENTS.md, and a model-map
 });
 
 test('resolveTargets handles all, explicit lists, unknown names, and unsupported scopes', () => {
-  assert.deepEqual(resolveTargets('all', 'project').adapters.map((a) => a.name), ['dsh', 'pilot-board']);
-  assert.deepEqual(resolveTargets('all', 'global').adapters.map((a) => a.name), ['dsh']);
+  assert.deepEqual(resolveTargets('all', 'project').adapters.map((a) => a.name), ['dsh', 'pilot-board', 'claude', 'codex']);
+  assert.deepEqual(resolveTargets('all', 'global').adapters.map((a) => a.name), ['dsh', 'claude', 'codex']);
   assert.deepEqual(resolveTargets(['pilot-board', 'dsh', 'dsh'], 'project').adapters.map((a) => a.name), ['pilot-board', 'dsh']);
-  assert.deepEqual(resolveTargets(['nope'], 'project').issues, ['unknown target "nope" (known: dsh, pilot-board)']);
+  assert.deepEqual(resolveTargets(['nope'], 'project').issues, ['unknown target "nope" (known: dsh, pilot-board, claude, codex)']);
   assert.deepEqual(resolveTargets(['pilot-board'], 'global').issues, ['target "pilot-board" does not support global scope']);
   assert.deepEqual(resolveTargets([], 'project').issues, ['no targets given']);
 });

@@ -22,7 +22,10 @@ test('fresh project sync links skills and agents and writes the rules block', (t
   assert.equal(fs.lstatSync(agentFile).isFile(), true, 'pilot-board agents are regular files, never symlinks');
   assert.equal(fs.readFileSync(agentFile, 'utf8'), fs.readFileSync(path.join(sourceRoot, 'agents/demo-agent.md'), 'utf8'));
   assert.match(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'), /^<!-- flowkit:start -->\n# Core/);
-  assert.deepEqual(loadState(root).dirs, ['.agents', '.agents/skills', '.agent', '.agent/skills', '.agent/agents']);
+  assert.deepEqual(loadState(root).dirs, [
+    '.agents', '.agents/skills', '.agent', '.agent/skills', '.agent/agents',
+    '.claude', '.claude/skills', '.claude/agents', '.codex', '.codex/agents',
+  ]);
   assert.equal(notes.length, 1);
 });
 
@@ -163,11 +166,13 @@ test('deselected items are removed on the next sync; dry run only lists them', (
   sync();
   const dry = sync({ dryRun: true, select: { skills: { exclude: ['other-skill'] }, agents: false, rules: false } });
   assert.deepEqual(dry.results.filter((r) => r.status === 'remove').map((r) => r.dest).sort(), [
-    '.agent/agents/demo-agent.md', '.agent/skills/other-skill', '.agents/skills/other-skill', 'AGENTS.md',
+    '.agent/agents/demo-agent.md', '.agent/skills/other-skill', '.agents/skills/other-skill',
+    '.claude/agents/demo-agent.md', '.claude/skills/other-skill', '.codex/agents/demo-agent.toml',
+    'AGENTS.md', 'CLAUDE.md',
   ]);
   assert.ok(fs.existsSync(path.join(root, '.agents/skills/other-skill')), 'dry run removed nothing');
   const real = sync({ select: { skills: { exclude: ['other-skill'] }, agents: false, rules: false } });
-  assert.equal(real.results.filter((r) => r.status === 'removed').length, 4);
+  assert.equal(real.results.filter((r) => r.status === 'removed').length, 8);
   assert.equal(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'), 'mine\n');
   assert.equal(fs.existsSync(path.join(root, '.agent/agents')), false, 'empty flowkit dir pruned');
   assert.ok(fs.existsSync(path.join(root, '.agent/skills/demo-skill')));

@@ -37,7 +37,11 @@ test('reports broken links, modified blocks, and outdated items', (t) => {
     m.skills['demo-skill'].uses.skills = [];
   }));
   const r1 = runDoctor({ ...opts, targets: null });
-  assert.deepEqual(codes(r1), ['error broken-link .agents/skills/other-skill', 'error broken-link .agent/skills/other-skill']);
+  assert.deepEqual(codes(r1), [
+    'error broken-link .agents/skills/other-skill',
+    'error broken-link .agent/skills/other-skill',
+    'error broken-link .claude/skills/other-skill',
+  ]);
   const r2 = runDoctor(opts);
   assert.ok(codes(r2).includes('warn outdated AGENTS.md'));
   const agents = path.join(root, 'AGENTS.md');
@@ -60,5 +64,10 @@ test('warns about installed items that are no longer selected', (t) => {
   runSync(opts);
   const r = runDoctor({ ...opts, select: { agents: false } });
   assert.equal(r.ok, true);
-  assert.deepEqual(codes(r), ['warn dependency', 'warn not-selected .agent/agents/demo-agent.md']);
+  assert.deepEqual(codes(r), [
+    'warn dependency',
+    'warn not-selected .agent/agents/demo-agent.md',
+    'warn not-selected .claude/agents/demo-agent.md',
+    'warn not-selected .codex/agents/demo-agent.toml',
+  ]);
 });
