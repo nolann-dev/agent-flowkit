@@ -57,7 +57,7 @@ test('line: absent CLAUDE.md is created and unlink removes it', (t) => {
   assert.deepEqual(results.map((r) => `${r.dest}:${r.status}`), ['CLAUDE.md:create']);
   assert.equal(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), `${IMPORT_LINE}\n`);
   assert.deepEqual(loadState(root).entries, [
-    { kind: 'line', dest: 'CLAUDE.md', sep: '', createdFile: true },
+    { kind: 'line', dest: 'CLAUDE.md', sep: '', createdFile: true, target: path.join(root, 'CLAUDE.md') },
   ]);
   assert.deepEqual(runUnlink({ root }), [{ dest: 'CLAUDE.md', outcome: 'removed' }]);
   assert.deepEqual(snapshot(root), before);
@@ -72,7 +72,7 @@ test('line: appended to user text, then unlink restores the bytes', (t) => {
   assert.equal(results.find((r) => r.dest === 'CLAUDE.md').status, 'create');
   assert.equal(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), `${original}\n\n${IMPORT_LINE}\n`);
   assert.deepEqual(loadState(root).entries, [
-    { kind: 'line', dest: 'CLAUDE.md', sep: '\n\n', createdFile: false },
+    { kind: 'line', dest: 'CLAUDE.md', sep: '\n\n', createdFile: false, target: path.join(root, 'CLAUDE.md') },
   ]);
   assert.deepEqual(runUnlink({ root }), [{ dest: 'CLAUDE.md', outcome: 'removed' }]);
   assert.deepEqual(snapshot(root), before);
@@ -141,7 +141,7 @@ test('line: a symlinked CLAUDE.md is edited and restored through the link', { sk
   assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
   assert.equal(fs.readFileSync(path.join(root, 'shared/RULES.md'), 'utf8'), `# Shared\n\n${IMPORT_LINE}\n`);
   assert.deepEqual(loadState(root).entries, [
-    { kind: 'line', dest: 'CLAUDE.md', sep: '\n', createdFile: false },
+    { kind: 'line', dest: 'CLAUDE.md', sep: '\n', createdFile: false, target: path.join(root, 'shared/RULES.md') },
   ]);
   runUnlink({ root });
   assert.equal(fs.lstatSync(link).isSymbolicLink(), true);

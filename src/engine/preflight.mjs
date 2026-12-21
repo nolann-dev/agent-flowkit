@@ -47,7 +47,11 @@ function classifyFile(abs, op, entry) {
 
 function classifyBlock(abs, op, entry) {
   // A symlinked instruction file (e.g. AGENTS.md → shared rules) is patched through the link.
-  const st = lstatOrNull(writeTarget(abs));
+  const target = writeTarget(abs);
+  if (entry?.target !== undefined && target !== entry.target) {
+    return { status: 'modified', reason: 'instruction file now points elsewhere' };
+  }
+  const st = lstatOrNull(target);
   if (!st) return { status: 'create' };
   if (!st.isFile()) return { status: 'conflict', reason: 'is not a regular file' };
   const text = fs.readFileSync(abs, 'utf8');
@@ -60,8 +64,12 @@ function classifyBlock(abs, op, entry) {
   return current === op.content ? { status: 'unchanged' } : { status: 'update' };
 }
 
-function classifyLine(abs) {
-  const st = lstatOrNull(writeTarget(abs));
+function classifyLine(abs, entry) {
+  const target = writeTarget(abs);
+  if (entry?.target !== undefined && target !== entry.target) {
+    return { status: 'modified', reason: 'instruction file now points elsewhere' };
+  }
+  const st = lstatOrNull(target);
   if (!st) return { status: 'create' };
   if (!st.isFile()) return { status: 'conflict', reason: 'is not a regular file' };
   return hasImport(fs.readFileSync(abs, 'utf8')) ? { status: 'unchanged' } : { status: 'create' };
@@ -71,7 +79,7 @@ export function classify({ root, op, entry, mode }) {
   const abs = path.join(root, op.dest);
   if (op.kind === 'install') return classifyInstall(abs, op, entry, mode);
   if (op.kind === 'file') return classifyFile(abs, op, entry);
-  if (op.kind === 'line') return classifyLine(abs, op, entry);
+  if (op.kind === 'line') return classifyLine(abs, entry);
   return classifyBlock(abs, op, entry);
 }
 

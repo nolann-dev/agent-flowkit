@@ -24,6 +24,7 @@ export function removeManaged(root, entry) {
     return 'removed';
   }
   if (entry.kind === 'line') {
+    if (entry.target !== undefined && writeTarget(abs) !== entry.target) return 'modified';
     const text = fs.readFileSync(abs, 'utf8');
     const next = removeImportLine(text, entry.sep);
     if (next === text) return 'modified';
@@ -31,6 +32,7 @@ export function removeManaged(root, entry) {
     else writeFileAtomic(writeTarget(abs), next);
     return 'removed';
   }
+  if (entry.target !== undefined && writeTarget(abs) !== entry.target) return 'modified';
   const text = fs.readFileSync(abs, 'utf8');
   const found = inspectBlock(text);
   if (found.status === 'none') return 'missing';

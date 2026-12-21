@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { hashPath, sha256, lstatOrNull, linkPointsTo } from '../fsutil.mjs';
+import { hashPath, sha256, lstatOrNull, linkPointsTo, writeTarget } from '../fsutil.mjs';
 import { currentBlock } from '../rules/block.mjs';
 import { hasImport } from '../rules/imports.mjs';
 import { loadRepo, formatIssue } from '../repo.mjs';
@@ -19,6 +19,9 @@ function checkEntry(root, entry) {
   const abs = path.join(root, entry.dest);
   const st = lstatOrNull(abs);
   if (!st) return { code: 'missing', message: 'managed item is missing; run flowkit sync' };
+  if (entry.target !== undefined && writeTarget(abs) !== entry.target) {
+    return { code: 'modified', message: 'instruction file now points elsewhere' };
+  }
   if (entry.kind === 'link') {
     if (!st.isSymbolicLink() || !linkPointsTo(abs, entry.src)) return { code: 'modified', message: 'managed link was replaced or retargeted' };
     if (!fs.existsSync(abs)) return { code: 'broken-link', message: `link target ${entry.src} does not exist` };

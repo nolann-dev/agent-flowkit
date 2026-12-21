@@ -53,7 +53,8 @@ function writeFile(abs, op) {
 function writeBlock(abs, op, prev) {
   const before = lstatOrNull(abs) ? fs.readFileSync(abs, 'utf8') : null;
   const { text, sep } = upsertBlock(before, op.content);
-  writeFileAtomic(writeTarget(abs), text);
+  const target = writeTarget(abs);
+  writeFileAtomic(target, text);
   const prevBlock = prev?.kind === 'block' ? prev : null;
   return {
     kind: 'block',
@@ -61,14 +62,16 @@ function writeBlock(abs, op, prev) {
     hash: sha256(op.content),
     sep: sep ?? prevBlock?.sep ?? '',
     createdFile: before === null || (prevBlock?.createdFile ?? false),
+    target,
   };
 }
 
 function writeLine(abs, op) {
   const before = lstatOrNull(abs) ? fs.readFileSync(abs, 'utf8') : null;
   const { text, sep } = addImportLine(before);
-  writeFileAtomic(writeTarget(abs), text);
-  return { kind: 'line', dest: op.dest, sep, createdFile: before === null };
+  const target = writeTarget(abs);
+  writeFileAtomic(target, text);
+  return { kind: 'line', dest: op.dest, sep, createdFile: before === null, target };
 }
 
 /**

@@ -30,7 +30,9 @@ function readJsonObject(file) {
 /**
  * State lists everything flowkit created under `root`:
  *  entries: { kind: 'link', dest, src } | { kind: 'copy', dest, src, hash } | { kind: 'file', dest, hash }
- *         | { kind: 'block', dest, hash, sep, createdFile } | { kind: 'line', dest, sep, createdFile }
+ *         | { kind: 'block', dest, hash, sep, createdFile, target }
+ *         | { kind: 'line', dest, sep, createdFile, target }
+ *         (target is the absolute path actually written; block and line entries only)
  *         (entries installed by --with-deps also carry dependency: true)
  *         (dest is POSIX, relative to root)
  *  dirs: directories flowkit created, in creation order (POSIX, relative to root)
