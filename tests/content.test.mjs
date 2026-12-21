@@ -53,7 +53,7 @@ test('circles present workflow sections in order', { todo: 'Plan 2 Task 7' }, ()
   }
 });
 
-test('router covers every declared circle', { todo: 'Plan 2 Task 6' }, () => {
+test('router covers every declared circle', () => {
   assert.ok(router, 'manifest must declare a router');
   const body = skillBody(router);
   checkHeadings(router, body, ['Classify', 'Circles', 'Missing circle', 'Dependencies in use']);
@@ -69,7 +69,7 @@ test('skill bodies identify their declared peers and agents', { todo: 'Plan 2 Ta
   }
 });
 
-test('router references include gates, escalation and native tool maps', { todo: 'Plan 2 Task 6' }, () => {
+test('router references include gates, escalation and native tool maps', () => {
   assert.ok(router, 'manifest must declare a router');
   const refs = path.join(PACKAGE_ROOT, 'skills', router, 'references');
   for (const file of ['escalation.md', 'gates.md']) assert.ok(fs.statSync(path.join(refs, file)).isFile(), file);

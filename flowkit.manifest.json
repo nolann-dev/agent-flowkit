@@ -21,7 +21,16 @@
       "writing-skills"
     ]
   },
-  "skills": {},
+  "skills": {
+    "using-flowkit": {
+      "router": true,
+      "uses": {
+        "skills": [],
+        "agents": [],
+        "superpowers": []
+      }
+    }
+  },
   "agents": {
     "researcher": {},
     "architect": {},
