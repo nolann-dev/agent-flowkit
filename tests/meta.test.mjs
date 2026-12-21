@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMeta } from '../src/meta.mjs';
+import { loadMeta, TARGETS } from '../src/meta.mjs';
 import { loadRepo } from '../src/repo.mjs';
 import { issueMessages, makeRepo } from './helpers.mjs';
 
@@ -109,4 +109,15 @@ test('loadRepo exposes meta and merges its issues', (t) => {
   const bad = loadRepo(makeRepo(t, metaFile({ ghost: {} })));
   assert.deepEqual(bad.meta, {});
   assert.deepEqual(issueMessages(bad), [`${FILE}: ghost: unknown agent`]);
+});
+
+test('exports the single per-target schema in compiler order', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(TARGETS).map(([target, fields]) => [
+    target, Object.keys(fields),
+  ])), {
+    claude: ['tools', 'model', 'color', 'permissionMode', 'effort'],
+    codex: ['model', 'model_reasoning_effort'],
+    gemini: ['tools', 'model', 'temperature', 'max_turns'],
+    opencode: ['model', 'color', 'hidden', 'steps'],
+  });
 });

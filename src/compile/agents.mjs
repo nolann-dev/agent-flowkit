@@ -1,12 +1,6 @@
 import { yamlFrontmatter } from './yaml.mjs';
 import { tomlString } from './toml.mjs';
-
-const TARGET_KEYS = {
-  claude: ['tools', 'model', 'color', 'permissionMode', 'effort'],
-  codex: ['model', 'model_reasoning_effort'],
-  gemini: ['tools', 'model', 'temperature', 'max_turns'],
-  opencode: ['model', 'color', 'hidden', 'steps'],
-};
+import { TARGETS } from '../meta.mjs';
 
 function canonicalBody(body) {
   const trimmed = body.replace(/^(?:\r?\n)+/, '').replace(/(?:\r?\n)*$/, '');
@@ -16,7 +10,7 @@ function canonicalBody(body) {
 function metaFields(meta, target) {
   const source = meta?.[target];
   if (!source || typeof source !== 'object') return [];
-  return TARGET_KEYS[target].filter((key) => source[key] !== undefined).map((key) => [key, source[key]]);
+  return Object.keys(TARGETS[target]).filter((key) => source[key] !== undefined).map((key) => [key, source[key]]);
 }
 
 function markdown(agent, fields) {

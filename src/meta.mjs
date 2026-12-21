@@ -5,7 +5,7 @@ const FILE = 'agents/agents.meta.json';
 const EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 
 // Allowed keys and their value kinds, in the fixed compiler order.
-const TARGETS = {
+export const TARGETS = {
   claude: { tools: 'claude-tools', model: 'string', color: 'string', permissionMode: 'string', effort: 'string' },
   codex: { model: 'string', model_reasoning_effort: 'effort' },
   gemini: { tools: 'string-list', model: 'string', temperature: 'number', max_turns: 'integer' },
