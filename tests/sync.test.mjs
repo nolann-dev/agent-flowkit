@@ -201,6 +201,18 @@ test('unknown selected names warn from config and fail from flags', (t) => {
   assert.throws(() => sync({ select: { skills: { include: ['gone'] } }, strictKinds: ['skills'] }), (e) => e.exitCode === 2);
 });
 
+test('unknown target names are usage errors; unsupported scopes are operational errors', (t) => {
+  const { sync } = setup(t);
+  assert.throws(
+    () => sync({ targets: ['nope'] }),
+    (error) => error.exitCode === 2 && /unknown target "nope"/.test(error.message),
+  );
+  assert.throws(
+    () => sync({ targets: ['pilot-board'], scope: 'global' }),
+    (error) => error.exitCode === 1 && /does not support global scope/.test(error.message),
+  );
+});
+
 test('a failed copy install leaves no temp directory and can be retried', (t) => {
   const { root, sync } = setup(t);
   const original = fs.copyFileSync;

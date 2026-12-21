@@ -26,7 +26,10 @@ export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKin
   }
   const { repo, warnings } = applySelection(loaded, select, { strictKinds });
   const { adapters, issues } = resolveTargets(targets, scope);
-  if (issues.length > 0) throw new FlowkitError(issues.join('\n'));
+  if (issues.length > 0) {
+    const unsupported = issues.every((issue) => /^target ".*" does not support .* scope$/.test(issue));
+    throw new FlowkitError(issues.join('\n'), unsupported ? 1 : 2);
+  }
   return {
     repo, plan: buildPlan({ repo, adapters, scope, root }), warnings,
     dependencyWarnings: dependencyWarnings(loaded.manifest, repo),

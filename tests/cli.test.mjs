@@ -65,6 +65,9 @@ test('sync errors: no targets, conflicts, unsupported scope', async (t) => {
   const none = await run(['sync', '--source', source], { cwd: project });
   assert.equal(none.code, 1);
   assert.match(none.stderr, /no targets selected/);
+  const unknown = await run(['sync', '--copy', '--targets', 'nope', '--source', source], { cwd: project });
+  assert.equal(unknown.code, 2);
+  assert.match(unknown.stderr, /unknown target "nope"/);
   writeTree(project, { '.agent/agents/demo-agent.md': 'mine' });
   const conflict = await run(['sync', '--copy', '--targets', 'all', '--source', source], { cwd: project });
   assert.equal(conflict.code, 1);
