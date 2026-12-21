@@ -22,10 +22,98 @@
     ]
   },
   "skills": {
+    "flow-bugfix": {
+      "uses": {
+        "skills": [],
+        "agents": [
+          "debugger",
+          "implementer"
+        ],
+        "superpowers": [
+          "systematic-debugging",
+          "test-driven-development",
+          "verification-before-completion"
+        ]
+      }
+    },
+    "flow-feature": {
+      "uses": {
+        "skills": [],
+        "agents": [
+          "researcher",
+          "architect",
+          "implementer",
+          "code-reviewer",
+          "qa-verifier"
+        ],
+        "superpowers": [
+          "brainstorming",
+          "using-git-worktrees",
+          "writing-plans",
+          "subagent-driven-development",
+          "test-driven-development",
+          "requesting-code-review",
+          "verification-before-completion",
+          "finishing-a-development-branch"
+        ]
+      }
+    },
+    "flow-quick": {
+      "uses": {
+        "skills": [],
+        "agents": [],
+        "superpowers": [
+          "verification-before-completion"
+        ]
+      }
+    },
+    "flow-refactor": {
+      "uses": {
+        "skills": [],
+        "agents": [
+          "implementer",
+          "code-reviewer"
+        ],
+        "superpowers": [
+          "requesting-code-review",
+          "receiving-code-review",
+          "verification-before-completion"
+        ]
+      }
+    },
+    "flow-release": {
+      "uses": {
+        "skills": [],
+        "agents": [
+          "release-ops"
+        ],
+        "superpowers": [
+          "verification-before-completion"
+        ]
+      }
+    },
+    "flow-research": {
+      "uses": {
+        "skills": [],
+        "agents": [
+          "researcher"
+        ],
+        "superpowers": [
+          "dispatching-parallel-agents"
+        ]
+      }
+    },
     "using-flowkit": {
       "router": true,
       "uses": {
-        "skills": [],
+        "skills": [
+          "flow-feature",
+          "flow-bugfix",
+          "flow-quick",
+          "flow-research",
+          "flow-refactor",
+          "flow-release"
+        ],
         "agents": [],
         "superpowers": []
       }

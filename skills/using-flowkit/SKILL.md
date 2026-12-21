@@ -88,6 +88,6 @@ Before starting the circle, list the superpowers skills and subagents it will us
 
 A missing dependency may change how thorough a step is, but it never changes what the circle requires. Keep the same gates and state the limitation.
 
-Harness mechanics vary. See `references/<harness>-tools.md` for how each harness performs actions such as editing, testing, dispatching subagents, and asking questions. See `references/gates.md` for the human gates each circle must honor.
+Harness mechanics vary. See the tool map for your harness (for example `references/dsh-tools.md`; one per supported harness) for how it performs actions such as editing, testing, dispatching subagents, and asking questions. See `references/gates.md` for the human gates each circle must honor.
 
 On dsh-pilot-board, the board's own phases and gates are authoritative. Follow them even where this router or the circle describes a different sequence, announce the conflict, and let the board's gates decide when work may proceed.

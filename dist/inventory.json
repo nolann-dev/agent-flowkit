@@ -1,0 +1,25 @@
+{
+  "skills": [
+    "flow-bugfix",
+    "flow-feature",
+    "flow-quick",
+    "flow-refactor",
+    "flow-release",
+    "flow-research",
+    "using-flowkit"
+  ],
+  "agents": [
+    "architect",
+    "code-reviewer",
+    "debugger",
+    "implementer",
+    "qa-verifier",
+    "release-ops",
+    "researcher"
+  ],
+  "rules": [
+    "00-flowkit-core.md",
+    "10-code-hygiene.md",
+    "20-multi-agent.md"
+  ]
+}

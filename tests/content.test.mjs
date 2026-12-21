@@ -31,11 +31,11 @@ function mentions(name, body, dependency) {
   assert.match(body, new RegExp(`(?<![a-z0-9-])${dependency}(?![a-z0-9-])`), `${name}: missing ${dependency}`);
 }
 
-test('canonical assets validate against the manifest', { todo: 'Plan 2 Task 5' }, () => {
+test('canonical assets validate against the manifest', () => {
   assert.deepEqual(repo.issues, []);
 });
 
-test('skills have concise triggers and bodies', { todo: 'Plan 2 Task 7' }, () => {
+test('skills have concise triggers and bodies', () => {
   assert.ok(repo.skills.length > 0);
   for (const { name, description } of repo.skills) {
     assert.match(description, /^Use when\b/, name);
@@ -44,7 +44,7 @@ test('skills have concise triggers and bodies', { todo: 'Plan 2 Task 7' }, () =>
   }
 });
 
-test('circles present workflow sections in order', { todo: 'Plan 2 Task 7' }, () => {
+test('circles present workflow sections in order', () => {
   assert.ok(circles.length > 0);
   for (const name of circles) {
     checkHeadings(name, skillBody(name), [
@@ -60,7 +60,7 @@ test('router covers every declared circle', () => {
   for (const name of circles) mentions(router, body, name);
 });
 
-test('skill bodies identify their declared peers and agents', { todo: 'Plan 2 Task 7' }, () => {
+test('skill bodies identify their declared peers and agents', () => {
   assert.ok(Object.keys(skills).length > 0);
   for (const [name, { uses }] of Object.entries(skills)) {
     const body = skillBody(name);
@@ -97,6 +97,6 @@ test('compiled rules fit 8 KiB and the first rule names the router', () => {
   if (router) mentions(core.name, core.content, router);
 });
 
-test('committed distribution matches canonical assets', { todo: 'Plan 2 Task 7' }, () => {
+test('committed distribution matches canonical assets', () => {
   assert.deepEqual(checkDist(PACKAGE_ROOT, buildArtifacts(repo)), []);
 });
