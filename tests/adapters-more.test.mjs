@@ -13,7 +13,8 @@ import gemini from '../src/adapters/gemini.mjs';
 import opencode from '../src/adapters/opencode.mjs';
 import { claudeAgent, codexAgent, geminiAgent, opencodeAgent } from '../src/compile/agents.mjs';
 import { IMPORT_LINE } from '../src/rules/imports.mjs';
-import { SYMLINKS, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
+import { inspectBlock } from '../src/rules/block.mjs';
+import { SYMLINKS, makeHome, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
 
 const META = {
   'demo-agent': {
@@ -150,6 +151,28 @@ for (const mode of ['symlink', 'copy']) {
     assert.deepEqual(snapshot(root), before, mode);
   });
 }
+
+test('claude keeps managing its existing CLAUDE.md block when AGENTS.md diverges', (t) => {
+  const sourceRoot = makeRepo(t);
+  const root = tmpDir(t);
+  const home = makeHome(t);
+  const opts = { sourceRoot, root, home, scope: 'project', targets: ['claude', 'codex'], mode: 'copy' };
+  const shared = '# Shared\n\nSame rules.\n';
+  writeTree(root, { 'CLAUDE.md': shared, 'AGENTS.md': shared });
+  runSync(opts);
+  const appended = '\nAppended team note.\n';
+  fs.appendFileSync(path.join(root, 'AGENTS.md'), appended);
+
+  runSync(opts);
+  const claudeText = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
+  assert.equal(inspectBlock(claudeText).status, 'one');
+  assert.equal(claudeText.split('<!-- flowkit:start -->').length - 1, 1);
+  assert.equal(claudeText.includes(IMPORT_LINE), false);
+
+  runUnlink({ root });
+  assert.equal(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8'), shared);
+  assert.equal(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'), `${shared}${appended}`);
+});
 
 test('a synced Codex TOML equals the codexAgent output', (t) => {
   const { sourceRoot, repo } = loadMetaRepo(t);

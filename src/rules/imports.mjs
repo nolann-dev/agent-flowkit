@@ -1,4 +1,4 @@
-import { nextFence } from './block.mjs';
+import { currentBlock, nextFence } from './block.mjs';
 
 export const IMPORT_LINE = '@AGENTS.md';
 
@@ -79,6 +79,9 @@ export function removeImportLine(text, sep) {
 export function claudeRulesOp({ claudeText, agentsText, rulesBlock }) {
   if (rulesBlock === null || rulesBlock === undefined) return null;
   if (claudeText === null) return { kind: 'line', dest: 'CLAUDE.md', content: IMPORT_LINE };
+  if (currentBlock(claudeText) !== null) {
+    return { kind: 'block', dest: 'CLAUDE.md', content: rulesBlock };
+  }
   if (hasImport(claudeText)) return null;
   if (claudeText !== '' && claudeText === agentsText) {
     return { kind: 'block', dest: 'CLAUDE.md', content: rulesBlock };
