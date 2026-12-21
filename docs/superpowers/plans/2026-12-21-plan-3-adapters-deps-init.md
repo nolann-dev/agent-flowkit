@@ -102,7 +102,7 @@ Commit: `feat: claude import line op and CLAUDE.md rules`.
 
 **Files:** `src/adapters/{claude,codex,cursor,gemini,opencode}.mjs`, modify `src/adapters/index.mjs`, `src/engine/plan.mjs` (pass `root`), `src/build.mjs`; tests `tests/adapters-more.test.mjs`, `tests/sync-all-targets.test.mjs`.
 
-**Adapter contract additions:** `{ name, scopes, reads: { project: string[], global: string[] }, installsAgents: boolean, plan({ repo, scope, root }) }` (adapters read `repo.meta`)`. `reads` lists the skill roots that harness scans (verified, spec §6.2). Task 6 uses it for duplicate detection.
+**Adapter contract additions:** `{ name, scopes, reads: { project: string[], global: string[] }, installsAgents: boolean, plan({ repo, scope, root }) }` (adapters read `repo.meta`). `reads` lists the skill roots that harness scans (verified, spec §6.2). Task 6 uses it for duplicate detection.
 
 | Adapter | Scope | Ops |
 |---|---|---|
