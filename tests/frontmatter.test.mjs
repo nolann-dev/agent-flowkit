@@ -29,6 +29,13 @@ test('rejects missing frontmatter, duplicate keys, stray indentation', () => {
   assert.match(parseFrontmatter('---\na: 1\n  b: 2\n---\n').error, /unexpected indented line/);
 });
 
+test('accepts a BOM before the opening delimiter', () => {
+  const r = parseFrontmatter('\uFEFF---\nname: demo\n---\nbody');
+  assert.equal(r.ok, true);
+  assert.equal(r.data.name, 'demo');
+  assert.equal(r.body, 'body');
+});
+
 test('handles CRLF line endings', () => {
   const r = parseFrontmatter('---\r\nname: demo\r\n---\r\nbody');
   assert.equal(r.data.name, 'demo');

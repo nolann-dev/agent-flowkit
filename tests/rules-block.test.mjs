@@ -45,6 +45,11 @@ test('upsertBlock creates, appends with separator, and replaces in place', () =>
   assert.throws(() => upsertBlock(`${BLOCK}\n${BLOCK}`, BLOCK2), /found 2 flowkit blocks/);
 });
 
+test('upsertBlock refuses unmatched markers', () => {
+  assert.throws(() => upsertBlock('<!-- flowkit:start -->\nx', BLOCK), /unclosed/);
+  assert.throws(() => upsertBlock('<!-- flowkit:end -->', BLOCK), /without start/);
+});
+
 test('removeBlock restores the original bytes after upsert', () => {
   for (const original of ['', 'mine\n', 'mine', '# A\r\n\r\ntext\r\n', '```\n<!-- flowkit:start -->\n```\n']) {
     const { text, sep } = upsertBlock(original, BLOCK);

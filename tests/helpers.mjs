@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { byName } from '../src/fsutil.mjs';
+
+export function issueMessages(r) {
+  return r.issues.map((i) => `${i.file}: ${i.field}: ${i.message}`);
+}
 
 /** Create a real (symlink-resolved) temp dir that is removed after the test. */
 export function tmpDir(t) {
@@ -23,7 +28,7 @@ export function snapshot(root) {
   const out = {};
   const walk = (rel) => {
     const entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
-    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    for (const entry of entries.sort(byName)) {
       const r = rel ? `${rel}/${entry.name}` : entry.name;
       const abs = path.join(root, r);
       if (entry.isSymbolicLink()) out[r] = `symlink:${fs.readlinkSync(abs)}`;
