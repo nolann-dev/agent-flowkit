@@ -9,6 +9,7 @@ export default {
   scopes: ['project'],
   reads: { project: ['.agent/skills'], global: [] },
   installsAgents: true,
+  compilesAgents: false,
   plan({ repo }) {
     const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `.agent/skills/${s.name}`, isDir: true }));
     for (const a of repo.agents) {

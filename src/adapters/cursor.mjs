@@ -10,6 +10,7 @@ export default {
     global: ['.agents/skills', '.cursor/skills', '.claude/skills', '.codex/skills'],
   },
   installsAgents: false,
+  compilesAgents: false,
   plan({ repo, scope }) {
     const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `.agents/skills/${s.name}`, isDir: true }));
     const notes = [];

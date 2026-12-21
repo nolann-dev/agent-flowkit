@@ -60,6 +60,12 @@ test('claude plans skills, compiled agents, and rules in each scope', (t) => {
   assert.equal(global.ops[3].content, repo.rulesBlock);
 });
 
+test('claude project plan without a root skips the project rules op', (t) => {
+  const { repo } = loadMetaRepo(t);
+  const ops = claude.plan({ repo, scope: 'project', root: null }).ops;
+  assert.equal(ops.some((op) => op.kind === 'line' || op.kind === 'block'), false);
+});
+
 test('codex plans skills, compiled agents, and rules in each scope', (t) => {
   const { repo } = loadMetaRepo(t);
   const root = tmpDir(t);

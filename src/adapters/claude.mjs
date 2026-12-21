@@ -21,6 +21,7 @@ export default {
   scopes: ['project', 'global'],
   reads: { project: ['.claude/skills'], global: ['.claude/skills'] },
   installsAgents: true,
+  compilesAgents: true,
   plan({ repo, scope, root }) {
     const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `.claude/skills/${s.name}`, isDir: true }));
     for (const a of repo.agents) {
@@ -29,7 +30,7 @@ export default {
     if (repo.rulesBlock) {
       if (scope === 'global') {
         ops.push({ kind: 'block', dest: '.claude/CLAUDE.md', content: repo.rulesBlock });
-      } else {
+      } else if (root !== null) {
         const claudeText = root ? readOrNull(path.join(root, 'CLAUDE.md')) : null;
         const agentsText = root ? readOrNull(path.join(root, 'AGENTS.md')) : null;
         const op = claudeRulesOp({ claudeText, agentsText, rulesBlock: repo.rulesBlock });

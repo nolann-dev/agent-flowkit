@@ -13,6 +13,7 @@ export default {
     global: ['.agents/skills', '.config/opencode/skills', '.claude/skills'],
   },
   installsAgents: true,
+  compilesAgents: true,
   plan({ repo, scope }) {
     const ops = repo.skills.map((s) => ({ kind: 'install', src: s.dir, dest: `.agents/skills/${s.name}`, isDir: true }));
     const prefix = scope === 'global' ? '.config/opencode' : '.opencode';

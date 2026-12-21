@@ -1,18 +1,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { listFiles, writeFileAtomic } from './fsutil.mjs';
+import { ADAPTERS } from './adapters/index.mjs';
 
-/** Compiled artifacts keyed by POSIX path relative to dist/. Plan 3 adds per-target outputs. */
+/** Compiled artifacts keyed by POSIX path relative to dist/. */
 export function buildArtifacts(repo) {
   const inventory = {
     skills: repo.skills.map((s) => s.name),
     agents: repo.agents.map((a) => a.name),
     rules: repo.rules.map((r) => r.name),
   };
-  return new Map([
+  const artifacts = new Map([
     ['inventory.json', `${JSON.stringify(inventory, null, 2)}\n`],
     ['rules/AGENTS.block.md', `${repo.rulesBlock}\n`],
   ]);
+  for (const adapter of ADAPTERS) {
+    if (!adapter.installsAgents || !adapter.compilesAgents) continue;
+    const { ops } = adapter.plan({ repo, scope: 'project', root: null });
+    for (const op of ops) {
+      if (op.kind === 'file') artifacts.set(`${adapter.name}/${op.dest}`, op.content);
+    }
+  }
+  return artifacts;
 }
 
 /** Replace dist/ under root with exactly the given artifacts. */
