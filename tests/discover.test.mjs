@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { discoverSkills, superpowersStatus } from '../src/deps/discover.mjs';
+import { discoverSkills, readRoots, superpowersStatus } from '../src/deps/discover.mjs';
 import { runSync } from '../src/engine/sync.mjs';
 import { runDoctor } from '../src/engine/doctor.mjs';
 import { main } from '../src/cli.mjs';
@@ -18,6 +18,23 @@ function writeSkill(base, rootRel, name) {
 function discover(home, adapters = [cursor], scope = 'global', root = home) {
   return discoverSkills({ root, home, adapters, scope });
 }
+
+test('readRoots returns absolute, deduped adapter roots for the scope', (t) => {
+  const root = tmpDir(t);
+  const home = tmpDir(t);
+  const adapters = [
+    { reads: { project: ['.agents/skills', '.claude/skills'], global: ['.agents/skills'] } },
+    { reads: { project: ['.agents/skills', '.agent/skills'], global: [] } },
+  ];
+  assert.deepEqual(readRoots({ adapters, scope: 'project', root, home }), [
+    path.join(root, '.agents/skills'),
+    path.join(root, '.claude/skills'),
+    path.join(root, '.agent/skills'),
+  ]);
+  assert.deepEqual(readRoots({ adapters, scope: 'global', root, home }), [
+    path.join(home, '.agents/skills'),
+  ]);
+});
 
 test('all required superpowers present', (t) => {
   const home = tmpDir(t);

@@ -7,20 +7,26 @@ function baseForScope({ root, home, scope }) {
   return scope === 'global' ? home : root;
 }
 
-/** Absolute skill roots: every selected adapter's roots for the scope, plus standard home roots. */
-function skillRoots({ root, home, adapters, scope }) {
+/** Absolute, deduped skill read roots for the given adapters and scope. */
+export function readRoots({ adapters = [], scope, root, home }) {
   const base = baseForScope({ root, home, scope });
   const roots = [];
-  for (const adapter of adapters ?? []) {
+  for (const adapter of adapters) {
     for (const rel of adapter.reads?.[scope] ?? []) roots.push(path.resolve(base, rel));
   }
-  for (const rel of HOME_SKILL_ROOTS) roots.push(path.resolve(home, rel));
   return [...new Set(roots)];
 }
 
+/** Absolute skill roots: every selected adapter's roots for the scope, plus standard home roots. */
+function skillRoots({ root, home, adapters, scope }) {
+  return [...new Set([
+    ...readRoots({ adapters: adapters ?? [], scope, root, home }),
+    ...HOME_SKILL_ROOTS.map((rel) => path.resolve(home, rel)),
+  ])];
+}
+
 function adapterRoots({ adapter, root, home, scope }) {
-  const base = baseForScope({ root, home, scope });
-  return (adapter.reads?.[scope] ?? []).map((rel) => path.resolve(base, rel));
+  return readRoots({ adapters: [adapter], scope, root, home });
 }
 
 /**

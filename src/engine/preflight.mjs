@@ -4,7 +4,7 @@ import path from 'node:path';
 import { hashPath, sha256, lstatOrNull, linkPointsTo, writeTarget } from '../fsutil.mjs';
 import { inspectBlock } from '../rules/block.mjs';
 import { hasImport } from '../rules/imports.mjs';
-import { discoverSkills } from '../deps/discover.mjs';
+import { discoverSkills, readRoots } from '../deps/discover.mjs';
 import { entryFor, realDest } from './locate.mjs';
 import { assertOpKind } from './ops.mjs';
 
@@ -104,11 +104,10 @@ function duplicateReason(context, op) {
   const { root, home, scope, adapters, found } = context;
   const destAbs = path.resolve(root, op.dest);
   const name = path.basename(op.dest);
-  const base = scope === 'global' ? home : root;
   for (const owner of op.owners ?? []) {
     const adapter = adapters.find((candidate) => candidate.name === owner);
     if (!adapter) continue;
-    const roots = new Set((adapter.reads?.[scope] ?? []).map((rel) => path.resolve(base, rel)));
+    const roots = new Set(readRoots({ adapters: [adapter], scope, root, home }));
     if (![...roots].some((dir) => isInside(dir, destAbs))) continue;
     const foreign = (found.get(name) ?? [])
       .filter((entry) => !entry.managed && entry.realPath !== null && entry.path !== destAbs

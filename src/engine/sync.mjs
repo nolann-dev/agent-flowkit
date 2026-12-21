@@ -5,7 +5,7 @@ import { loadRepo, formatIssue } from '../repo.mjs';
 import { resolveTargets } from '../adapters/index.mjs';
 import { applySelection } from '../select.mjs';
 import { dependencyWarnings, requiredSuperpowers } from '../deps.mjs';
-import { discoverSkills, superpowersStatus, missingSuperpowersMessage } from '../deps/discover.mjs';
+import { discoverSkills, readRoots, superpowersStatus, missingSuperpowersMessage } from '../deps/discover.mjs';
 import { ensureSuperpowers } from '../deps/install.mjs';
 import { loadState, saveState, dropEntry } from '../state.mjs';
 import { buildPlan, addPlanOps } from './plan.mjs';
@@ -63,8 +63,7 @@ const REMOVE_STATUS = { removed: 'removed', missing: 'already-missing', modified
  * skill. Flowkit-managed dependency links are ignored so --with-deps keeps planning them.
  */
 function adapterLacksSkill({ adapter, root, home, scope, found, name }) {
-  const base = scope === 'global' ? home : root;
-  const roots = new Set((adapter.reads?.[scope] ?? []).map((rel) => path.resolve(base, rel)));
+  const roots = new Set(readRoots({ adapters: [adapter], scope, root, home }));
   return !(found.get(name) ?? []).some((entry) => entry.realPath !== null
     && !entry.managed && roots.has(path.dirname(path.resolve(entry.path))));
 }
