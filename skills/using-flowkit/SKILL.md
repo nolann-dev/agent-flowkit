@@ -70,7 +70,7 @@ See `references/escalation.md` for detailed criteria and examples.
 If the chosen circle is not installed, say so plainly before doing anything else.
 
 - Name the closest installed circle and what it would change about the approach.
-- Offer two choices: proceed with the closest installed circle, or install the missing one with `flowkit sync --skills <name>`.
+- Offer two choices: proceed with the closest installed circle, or add the missing circle to the existing selection without removing the others — re-run `flowkit init` and tick the circle, or edit `select.skills` in `.flowkit/config.json` (remove the circle from an `exclude` list, or add it to an `include` list), then run `flowkit sync`.
 - Wait for the user's choice when the difference matters. If they choose to proceed, announce the substitution and load the installed circle.
 
 Never pretend a missing skill ran, and never silently follow remembered instructions from an uninstalled circle. If you find a circle under another name, confirm that name with the user before loading it.
