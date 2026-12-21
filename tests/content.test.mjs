@@ -69,6 +69,17 @@ test('skill bodies identify their declared peers and agents', () => {
   }
 });
 
+test('skill bodies contain no relative paths to other skills', () => {
+  assert.ok(Object.keys(skills).length > 0);
+  for (const name of Object.keys(skills)) {
+    assert.doesNotMatch(
+      skillBody(name),
+      /(?:^|[\s(\[`'"])\.\.[/\\]/m,
+      `${name}: contains a relative path starting with ../`,
+    );
+  }
+});
+
 test('router references include gates, escalation and native tool maps', () => {
   assert.ok(router, 'manifest must declare a router');
   const refs = path.join(PACKAGE_ROOT, 'skills', router, 'references');

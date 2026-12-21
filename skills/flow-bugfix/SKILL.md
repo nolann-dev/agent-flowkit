@@ -43,7 +43,7 @@ Keep each step's output visible to the next step. Do not start a step until the 
 - **Exception Gate — external blockers.** State the blocker, what was tried, and the exact input needed when missing credentials, unavailable infrastructure, or a decision owned by another party stops the work.
 - **Use the board as authority on dsh-pilot-board.** Under a dsh-pilot-board task, record evidence with the board's own QA and delegation tools; do not substitute chat summaries.
 - **A gate waits for an answer.** Do not treat an escalation question as permission to continue.
-- **Read the shared gate rules.** See `../using-flowkit/references/gates.md` for canonical wording and exceptions.
+- **Shared gate definitions.** If the `using-flowkit` router is installed, its gates reference has the shared definitions.
 
 ## Escalation
 
@@ -68,4 +68,4 @@ If subagents are unavailable, perform the `debugger` and `implementer` roles inl
 
 - Reproduce and isolate before writing the test; write the test before the fix.
 - Run the full suite and verification yourself, and state that the result is limited by having no independent debugger or implementer.
-- Use `../using-flowkit/references/gates.md` for the gates while acting inline.
+- If the `using-flowkit` router is installed, its gates reference has the shared definitions.

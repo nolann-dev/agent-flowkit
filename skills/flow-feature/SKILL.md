@@ -59,7 +59,7 @@ Keep each step's output visible to the next step. Do not start a step until the 
 - **A gate waits for an answer.** Do not treat a gate as permission to continue an already-approved plan or to skip a check.
 - **Use the board as authority on dsh-pilot-board.** `awaiting_approval` is Gate 1 and `awaiting_review` is Gate 2. Do not advance while the board shows a waiting state.
 - **Record each gate decision.** Keep the human's answer, the date, and any conditions attached to it in the run record.
-- **Read the shared gate rules.** See `../using-flowkit/references/gates.md` for canonical wording and exceptions.
+- **Shared gate definitions.** If the `using-flowkit` router is installed, its gates reference has the shared definitions.
 
 ## Escalation
 
@@ -91,6 +91,6 @@ If subagents are unavailable, perform the `researcher`, `architect`, `implemente
 - Re-read the acceptance criteria at each role handoff to limit drift.
 - Write the QA acceptance checklist and the expected evidence before checking the implementation.
 - Perform blind QA as a distinct pass: judge only against the written criteria before revisiting implementation details.
-- Use `../using-flowkit/references/gates.md` for the gates while acting inline.
+- If the `using-flowkit` router is installed, its gates reference has the shared definitions.
 - State in the final report that roles were performed inline and that independent review and QA were limited.
 - State this limitation alongside every completion claim, including when QA passes.
