@@ -37,7 +37,7 @@ test('sync → doctor → unlink round trip in a project', async (t) => {
     '.flowkit/config.json': '{"version":1,"targets":["all"],"mode":"copy"}\n',
   });
   const before = snapshot(project);
-  const sync = await run(['sync', '--targets', 'all', '--source', source], { cwd: project, home });
+  const sync = await run(['sync', '--with-deps', '--targets', 'all', '--source', source], { cwd: project, home });
   assert.equal(sync.code, 0, sync.stderr);
   assert.match(sync.stdout, /created \.agent\/agents\/demo-agent\.md/);
   assert.match(sync.stdout, /note: pilot-board: map a model/);

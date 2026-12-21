@@ -30,6 +30,34 @@ function adapterRoots({ adapter, root, home, scope }) {
 }
 
 /**
+ * True when the adapter's own read roots hold no readable copy of the skill.
+ * Flowkit-managed links are ignored by default so --with-deps keeps planning them;
+ * status checks count any readable copy, managed or not.
+ */
+export function adapterLacksSkill({
+  adapter, root, home, scope, found, name, includeManaged = false,
+}) {
+  const roots = new Set(readRoots({ adapters: [adapter], scope, root, home }));
+  return !(found.get(name) ?? []).some((entry) => entry.realPath !== null
+    && (includeManaged || !entry.managed)
+    && roots.has(path.dirname(path.resolve(entry.path))));
+}
+
+/** Required skill names each selected adapter cannot read in its own roots. */
+export function lackingSkillsByAdapter({
+  required, adapters, root, home, scope, found, includeManaged = false,
+}) {
+  const byAdapter = new Map();
+  for (const adapter of adapters) {
+    const names = [...required].filter((name) => adapterLacksSkill({
+      adapter, root, home, scope, found, name, includeManaged,
+    }));
+    if (names.length > 0) byAdapter.set(adapter, names);
+  }
+  return byAdapter;
+}
+
+/**
  * Direct skill directories found in the selected adapters' read roots plus the standard
  * home roots. Returns Map<name, [{ path, realPath, managed }]>; a broken symlink keeps
  * its name with realPath null.
@@ -74,15 +102,35 @@ function duplicatesAmong(entries) {
 }
 
 /**
- * Superpowers dependency state for a selection. A name is present when any readable copy
- * exists. A duplicate is one name with two or more distinct real paths inside a single
- * adapter's read roots; flowkit-managed copies are ignored.
+ * Superpowers dependency state for a selection. A name is missing when any selected adapter
+ * lacks a readable copy in its own read roots. A duplicate is one name with two or more
+ * distinct real paths inside a single adapter's read roots; flowkit-managed copies are ignored.
  */
 export function superpowersStatus({ required, found, adapters = [], scope, root, home }) {
-  const missing = required.filter((name) => !(found.get(name) ?? []).some((entry) => entry.realPath !== null));
   const duplicatePaths = new Map();
   const scoped = adapters.length > 0 && scope !== undefined
     && (scope !== 'global' || home !== undefined) && (scope !== 'project' || root !== undefined);
+  let missing;
+  let missingFor = {};
+  if (!scoped) {
+    missing = required
+      .filter((name) => !(found.get(name) ?? []).some((entry) => entry.realPath !== null))
+      .sort();
+  } else {
+    const lacking = lackingSkillsByAdapter({
+      required, adapters, root, home, scope, found, includeManaged: true,
+    });
+    for (const adapter of adapters) {
+      for (const name of lacking.get(adapter) ?? []) {
+        if (!missingFor[name]) missingFor[name] = [];
+        missingFor[name].push(adapter.name);
+      }
+    }
+    const sorted = {};
+    for (const name of Object.keys(missingFor).sort()) sorted[name] = missingFor[name];
+    missingFor = sorted;
+    missing = Object.keys(missingFor);
+  }
   if (!scoped) {
     for (const [name, entries] of found) {
       const fresh = duplicatesAmong(entries);
@@ -107,11 +155,12 @@ export function superpowersStatus({ required, found, adapters = [], scope, root,
   const brokenLinks = [...new Set(
     [...found.values()].flat().filter((entry) => entry.realPath === null).map((entry) => entry.path),
   )].sort();
-  return { missing, duplicates, brokenLinks };
+  return { missing, missingFor, duplicates, brokenLinks };
 }
 
 /** The remediation shown by both sync warnings and doctor errors for one missing skill. */
-export function missingSuperpowersMessage(manifest, name) {
+export function missingSuperpowersMessage(manifest, name, adapters = []) {
   const { repo, tag } = manifest.superpowers;
-  return `missing superpowers skill ${name}; run flowkit sync --with-deps (pinned ${tag}) or clone ${repo} at ${tag}`;
+  const forAdapters = adapters.length > 0 ? ` for ${adapters.join(', ')}` : '';
+  return `missing superpowers skill ${name}${forAdapters}; run flowkit sync --with-deps (pinned ${tag}) or clone ${repo} at ${tag}`;
 }

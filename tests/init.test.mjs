@@ -461,7 +461,7 @@ test('init cancel writes nothing and reports that nothing changed', async (t) =>
   fs.mkdirSync(path.join(project, '.claude'), { recursive: true });
   const ask = scriptedAsk({
     choose: [0, 2],
-    confirm: [false],
+    confirm: [false, false],
     toggle: [targetTicks(['claude']), [true, true, true]],
   });
   const result = await run(['init', '--source', source], {
@@ -485,7 +485,7 @@ test('init end to end writes config, installs, and unlink restores the tree', { 
   const before = snapshot(project);
   const ask = scriptedAsk({
     choose: [0, 0],
-    confirm: [false],
+    confirm: [false, false],
     toggle: [targetTicks(['claude']), [true, true, true]],
   });
   const result = await run(['init', '--source', source], {

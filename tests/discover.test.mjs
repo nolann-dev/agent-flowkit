@@ -6,6 +6,7 @@ import { discoverSkills, readRoots, superpowersStatus } from '../src/deps/discov
 import { runSync } from '../src/engine/sync.mjs';
 import { runDoctor } from '../src/engine/doctor.mjs';
 import { main } from '../src/cli.mjs';
+import claude from '../src/adapters/claude.mjs';
 import cursor from '../src/adapters/cursor.mjs';
 import { SYMLINKS, makeHome, makeRepo, tmpDir, writeTree } from './helpers.mjs';
 
@@ -44,7 +45,9 @@ test('all required superpowers present', (t) => {
   const status = superpowersStatus({
     required: ['brainstorming', 'writing-plans'], found, adapters: [cursor], scope: 'global', root: home, home,
   });
-  assert.deepEqual(status, { missing: [], duplicates: [], brokenLinks: [] });
+  assert.deepEqual(status, {
+    missing: [], missingFor: {}, duplicates: [], brokenLinks: [],
+  });
   assert.deepEqual(found.get('brainstorming'), [{
     path: path.join(home, '.agents/skills/brainstorming'),
     realPath: fs.realpathSync(path.join(home, '.agents/skills/brainstorming')),
@@ -60,8 +63,38 @@ test('some required superpowers missing', (t) => {
     required: ['brainstorming', 'writing-plans', 'using-superpowers'],
     found, adapters: [cursor], scope: 'global', root: home, home,
   });
-  assert.deepEqual(status.missing, ['writing-plans', 'using-superpowers']);
+  assert.deepEqual(status.missing, ['using-superpowers', 'writing-plans']);
   assert.deepEqual(status.duplicates, []);
+});
+
+test('a harness that cannot read a home skill reports it missing for that adapter', (t) => {
+  const home = makeHome(t, ['brainstorming']);
+  const root = tmpDir(t);
+  const found = discoverSkills({ root, home, adapters: [claude], scope: 'project' });
+  const status = superpowersStatus({
+    required: ['writing-plans', 'brainstorming'], found, adapters: [claude], scope: 'project', root, home,
+  });
+  assert.deepEqual(status.missing, ['brainstorming', 'writing-plans']);
+  assert.deepEqual(status.missingFor, {
+    brainstorming: ['claude'],
+    'writing-plans': ['claude'],
+  });
+});
+
+test('sync and doctor name the adapter when a selected harness cannot read a required skill', (t) => {
+  const sourceRoot = makeRepo(t);
+  const root = tmpDir(t);
+  const home = makeHome(t, ['brainstorming']);
+  const options = { sourceRoot, root, home, scope: 'project', targets: ['claude'], mode: 'copy' };
+  const { warnings } = runSync(options);
+  assert.ok(warnings.includes(
+    'missing superpowers skill brainstorming for claude; run flowkit sync --with-deps (pinned v7.1.0) or clone https://github.com/obra/superpowers.git at v7.1.0',
+  ), warnings.join('\n'));
+  const report = runDoctor(options);
+  assert.deepEqual(
+    report.checks.filter((c) => c.code === 'dependency-missing').map((c) => c.message),
+    warnings,
+  );
 });
 
 test('duplicates across ~/.agents/skills and ~/.claude/skills with different real paths are reported', (t) => {
@@ -74,6 +107,7 @@ test('duplicates across ~/.agents/skills and ~/.claude/skills with different rea
   });
   assert.deepEqual(status, {
     missing: [],
+    missingFor: {},
     duplicates: [{
       name: 'brainstorming',
       paths: [
@@ -109,7 +143,9 @@ test('the same real path through two symlinks is not a duplicate', { skip: !SYML
   const status = superpowersStatus({
     required: ['brainstorming'], found, adapters: [cursor], scope: 'global', root: home, home,
   });
-  assert.deepEqual(status, { missing: [], duplicates: [], brokenLinks: [] });
+  assert.deepEqual(status, {
+    missing: [], missingFor: {}, duplicates: [], brokenLinks: [],
+  });
 });
 
 test('a broken ~/.agents/skills/superpowers link is warned', { skip: !SYMLINKS }, (t) => {
@@ -164,7 +200,7 @@ test('sync warns about missing superpowers; doctor fails and --no-deps ignores i
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
   const home = tmpDir(t);
-  const message = 'missing superpowers skill brainstorming; run flowkit sync --with-deps (pinned v7.1.0) or clone https://github.com/obra/superpowers.git at v7.1.0';
+  const message = 'missing superpowers skill brainstorming for dsh; run flowkit sync --with-deps (pinned v7.1.0) or clone https://github.com/obra/superpowers.git at v7.1.0';
   const options = { sourceRoot, root, home, scope: 'project', targets: ['dsh'], mode: 'copy' };
   assert.deepEqual(runSync(options).warnings, [message]);
 

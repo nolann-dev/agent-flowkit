@@ -5,7 +5,9 @@ import { loadRepo, formatIssue } from '../repo.mjs';
 import { resolveTargets } from '../adapters/index.mjs';
 import { applySelection } from '../select.mjs';
 import { dependencyWarnings, requiredSuperpowers } from '../deps.mjs';
-import { discoverSkills, readRoots, superpowersStatus, missingSuperpowersMessage } from '../deps/discover.mjs';
+import {
+  discoverSkills, lackingSkillsByAdapter, superpowersStatus, missingSuperpowersMessage,
+} from '../deps/discover.mjs';
 import { ensureSuperpowers } from '../deps/install.mjs';
 import { loadState, saveState, dropEntry } from '../state.mjs';
 import { buildPlan, addPlanOps } from './plan.mjs';
@@ -62,16 +64,6 @@ export function staleEntries(state, plan, { root, required = [], adapters = [], 
 const REMOVE_STATUS = { removed: 'removed', missing: 'already-missing', modified: 'kept-modified' };
 
 /**
- * True when none of the adapter's own read roots has a readable, unmanaged copy of the
- * skill. Flowkit-managed dependency links are ignored so --with-deps keeps planning them.
- */
-function adapterLacksSkill({ adapter, root, home, scope, found, name }) {
-  const roots = new Set(readRoots({ adapters: [adapter], scope, root, home }));
-  return !(found.get(name) ?? []).some((entry) => entry.realPath !== null
-    && !entry.managed && roots.has(path.dirname(path.resolve(entry.path))));
-}
-
-/**
  * Bring root to the desired state: install/update planned items, then remove stale managed
  * items with unlink's safety rules. Aborts before any write on validation errors or conflicts.
  * Returns { results: [{ dest, status, reason? }], notes, warnings }.
@@ -87,17 +79,14 @@ export function runSync({
   const managedPaths = new Set(state.entries.map((entry) => path.resolve(root, entry.dest)));
   const required = requiredSuperpowers(manifest, repo);
   const found = discoverSkills({ root, home, adapters, scope, managedPaths });
-  const { missing } = superpowersStatus({ required, found, adapters, scope, root, home });
+  const { missing, missingFor } = superpowersStatus({ required, found, adapters, scope, root, home });
   const installed = new Set();
   if (withDeps) {
-    const neededByAdapter = new Map();
+    const neededByAdapter = lackingSkillsByAdapter({
+      required, adapters, root, home, scope, found,
+    });
     const needed = new Set();
-    for (const adapter of adapters) {
-      const names = required.filter((name) => adapterLacksSkill({
-        adapter, root, home, scope, found, name,
-      }));
-      if (names.length === 0) continue;
-      neededByAdapter.set(adapter, names);
+    for (const names of neededByAdapter.values()) {
       for (const name of names) needed.add(name);
     }
     if (needed.size > 0) {
@@ -123,7 +112,7 @@ export function runSync({
   }
   const missingWarnings = missing
     .filter((name) => !installed.has(name))
-    .map((name) => missingSuperpowersMessage(manifest, name));
+    .map((name) => missingSuperpowersMessage(manifest, name, missingFor[name]));
   const items = preflight({ root, plan, state, mode, home, scope, adapters });
   const conflicts = items.filter((i) => i.status === 'conflict');
   if (conflicts.length > 0) {

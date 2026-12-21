@@ -54,7 +54,7 @@ test('router must be boolean even on skills without uses', (t) => {
 
 test('sync orders warnings and doctor distinguishes selection from dependency', (t) => {
   const options = { ...target, sourceRoot: makeRepo(t), root: tmpDir(t), mode: 'copy',
-    home: makeHome(t), select: { agents: { include: ['gone'] } } };
+    home: makeHome(t), withDeps: true, select: { agents: { include: ['gone'] } } };
   const selection = 'select.agents: "gone" does not exist (known: demo-agent); ignored';
   assert.deepEqual(preparePlan(options).warnings, [selection]);
   assert.deepEqual(runSync(options).warnings, [selection, agentWarning]);

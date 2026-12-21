@@ -85,7 +85,11 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', 
         required: noDeps ? [] : required, found, adapters, scope, root, home,
       });
       for (const name of status.missing) {
-        checks.push({ level: 'error', code: 'dependency-missing', message: missingSuperpowersMessage(manifest, name) });
+        checks.push({
+          level: 'error',
+          code: 'dependency-missing',
+          message: missingSuperpowersMessage(manifest, name, status.missingFor[name]),
+        });
       }
       for (const duplicate of status.duplicates) {
         checks.push({ level: 'warn', code: 'duplicate', message: `duplicate skill ${duplicate.name}: ${duplicate.paths.join(', ')}` });

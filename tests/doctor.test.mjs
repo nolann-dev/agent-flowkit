@@ -10,7 +10,9 @@ function setup(t) {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
   const home = makeHome(t);
-  const opts = { sourceRoot, root, home, scope: 'project', targets: 'all', mode: 'copy' };
+  const opts = {
+    sourceRoot, root, home, scope: 'project', targets: 'all', mode: 'copy', withDeps: true,
+  };
   return { sourceRoot, root, opts };
 }
 

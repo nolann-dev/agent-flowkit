@@ -27,6 +27,7 @@ function readFileOrNull(file) {
 const lineAdapter = {
   name: 'line-test',
   scopes: ['project'],
+  reads: { project: ['.agents/skills'] },
   plan({ root }) {
     const claudeText = readFileOrNull(path.join(root, 'CLAUDE.md'));
     const agentsText = readFileOrNull(path.join(root, 'AGENTS.md'));
@@ -46,6 +47,7 @@ function setup(t) {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
   const home = makeHome(t);
+  writeTree(root, { '.agents/skills/brainstorming/SKILL.md': '# fixture dependency\n' });
   const opts = { sourceRoot, root, home, scope: 'project', targets: ['line-test'], mode: 'copy' };
   return { sourceRoot, root, opts, sync: (extra = {}) => runSync({ ...opts, ...extra }) };
 }
