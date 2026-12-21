@@ -83,6 +83,15 @@ test('npm pack includes the bundle, skills, agents, rules, and dist', { timeout:
   const files = JSON.parse(out)[0].files.map((f) => f.path);
   assert.ok(files.includes('extensions/dsh/index.mjs'));
   assert.ok(files.includes('cordis.patch.yml'));
+  for (const manifest of [
+    '.claude-plugin/plugin.json',
+    '.claude-plugin/marketplace.json',
+    'plugin.json',
+    '.agents/plugins/marketplace.json',
+    'gemini-extension.json',
+  ]) {
+    assert.ok(files.includes(manifest), manifest);
+  }
   for (const dir of ['skills/', 'agents/', 'rules/', 'dist/']) {
     assert.ok(files.some((f) => f.startsWith(dir)), dir);
   }

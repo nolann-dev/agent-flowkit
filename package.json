@@ -22,6 +22,10 @@
   "files": [
     "bin/",
     "flowkit.manifest.json",
+    ".claude-plugin/",
+    "plugin.json",
+    ".agents/plugins/",
+    "gemini-extension.json",
     "src/",
     "skills/",
     "agents/",
