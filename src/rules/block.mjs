@@ -1,6 +1,6 @@
 import { START_MARKER, END_MARKER } from './compile.mjs';
 
-function nextFence(fence, line) {
+export function nextFence(fence, line) {
   const run = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
   if (!fence) return run ?? null;
   return run?.startsWith(fence) && /^[`~]+$/.test(line.trim()) ? null : fence;
