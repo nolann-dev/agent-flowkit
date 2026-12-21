@@ -1,5 +1,15 @@
 import { START_MARKER, END_MARKER } from './compile.mjs';
 
+function nextFence(fence, line) {
+  const run = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+  if (!fence) return run ?? null;
+  return run?.startsWith(fence) && /^[`~]+$/.test(line.trim()) ? null : fence;
+}
+
+export function hasUnclosedFence(text) {
+  return text.split('\n').reduce(nextFence, null) !== null;
+}
+
 /**
  * Locate flowkit-managed blocks outside Markdown code fences.
  * Returns { status: 'none' } | { status: 'one', block: { start, end } } | { status: 'conflict', message }.
@@ -15,18 +25,8 @@ export function inspectBlock(text) {
     const line = lines[i].replace(/\r$/, '');
     const lineStart = offset;
     offset += lines[i].length + 1;
-    const trimmed = line.trim();
-    const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-    if (fence) {
-      if (fenceMatch && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length && /^[`~]+$/.test(trimmed)) {
-        fence = null;
-      }
-      continue;
-    }
-    if (fenceMatch) {
-      fence = fenceMatch[1];
-      continue;
-    }
+    fence = nextFence(fence, line);
+    if (fence) continue;
     if (line === START_MARKER) {
       if (open) return { status: 'conflict', message: `nested flowkit:start marker on line ${i + 1}` };
       open = { start: lineStart };

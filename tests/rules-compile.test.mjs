@@ -32,10 +32,30 @@ test('rejects empty rules, template tokens, and marker text', (t) => {
   assert.equal(r.block, null);
 });
 
+test('requires balanced fences within each rule', (t) => {
+  const r = loadRules(makeRepo(t, {
+    'rules/a.md': '```js\nx\n~~~',
+    'rules/b.md': '~~~~\nx\n~~~',
+    'rules/c.md': '```md\nx\n````\n~~~\ny\n~~~',
+  }));
+  assert.deepEqual(messages(r), [
+    'rules/a.md: content: has an unclosed code fence',
+    'rules/b.md: content: has an unclosed code fence',
+  ]);
+  assert.equal(r.block, null);
+});
+
+test('ignores directories named like Markdown files', (t) => {
+  const r = loadRules(makeRepo(t, { 'rules/x.md/child.md': 'ignored' }));
+  assert.deepEqual(r.issues, []);
+  assert.deepEqual(r.rules.map((rule) => rule.name), ['00-core.md', '10-extra.md']);
+});
+
 test('rejects a compiled block over 8 KB', (t) => {
   const r = loadRules(makeRepo(t, { 'rules/99-big.md': 'x'.repeat(8 * 1024) }));
   assert.equal(r.issues.length, 1);
   assert.match(messages(r)[0], /^rules: compiled: block is \d+ bytes; limit is 8192$/);
+  assert.equal(r.block, null);
 });
 
 test('reports missing or empty rules directory', (t) => {
