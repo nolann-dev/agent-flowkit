@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runSync } from '../src/engine/sync.mjs';
 import { loadState } from '../src/state.mjs';
-import { makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
+import { makeHome, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
 
 function setup(t) {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
-  const sync = (extra = {}) => runSync({ sourceRoot, root, scope: 'project', targets: 'all', mode: 'symlink', ...extra });
+  const home = makeHome(t);
+  const sync = (extra = {}) => runSync({ sourceRoot, root, home, scope: 'project', targets: 'all', mode: 'symlink', ...extra });
   return { sourceRoot, root, sync };
 }
 

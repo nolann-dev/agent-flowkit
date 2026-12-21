@@ -1,9 +1,11 @@
+import os from 'node:os';
 import path from 'node:path';
 import { FlowkitError } from '../errors.mjs';
 import { loadRepo, formatIssue } from '../repo.mjs';
 import { resolveTargets } from '../adapters/index.mjs';
 import { applySelection } from '../select.mjs';
-import { dependencyWarnings } from '../deps.mjs';
+import { dependencyWarnings, requiredSuperpowers } from '../deps.mjs';
+import { discoverSkills, superpowersStatus, missingSuperpowersMessage } from '../deps/discover.mjs';
 import { loadState, saveState, dropEntry } from '../state.mjs';
 import { buildPlan } from './plan.mjs';
 import { preflight } from './preflight.mjs';
@@ -27,6 +29,8 @@ export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKin
     repo, plan: buildPlan({ repo, adapters, scope, root }), warnings,
     dependencyWarnings: dependencyWarnings(loaded.manifest, repo),
     overlayNotes: loaded.overlayNotes,
+    adapters,
+    manifest: loaded.manifest,
   };
 }
 
@@ -43,12 +47,17 @@ const REMOVE_STATUS = { removed: 'removed', missing: 'already-missing', modified
  * items with unlink's safety rules. Aborts before any write on validation errors or conflicts.
  * Returns { results: [{ dest, status, reason? }], notes, warnings }.
  */
-export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false, select = {}, strictKinds = [], overlays = [] }) {
-  const { plan, warnings, dependencyWarnings: dependencies, overlayNotes } = preparePlan({
+export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false, select = {}, strictKinds = [], overlays = [], home = os.homedir() }) {
+  const { plan, warnings, dependencyWarnings: dependencies, overlayNotes, repo, adapters, manifest } = preparePlan({
     sourceRoot, scope, targets, select, strictKinds, root, overlays,
   });
   const state = loadState(root);
-  const items = preflight({ root, plan, state, mode });
+  const managedPaths = new Set(state.entries.map((entry) => path.resolve(root, entry.dest)));
+  const required = requiredSuperpowers(manifest, repo);
+  const found = discoverSkills({ root, home, adapters, scope, managedPaths });
+  const { missing } = superpowersStatus({ required, found, adapters, scope, root, home });
+  const missingWarnings = missing.map((name) => missingSuperpowersMessage(manifest, name));
+  const items = preflight({ root, plan, state, mode, home, scope, adapters });
   const conflicts = items.filter((i) => i.status === 'conflict');
   if (conflicts.length > 0) {
     throw new FlowkitError([
@@ -71,5 +80,5 @@ export function runSync({ sourceRoot, root, scope, targets, mode, dryRun = false
     pruneEmptyDirs(root, state);
     saveState(root, state);
   }
-  return { results, notes: [...overlayNotes, ...plan.notes], warnings: [...warnings, ...dependencies] };
+  return { results, notes: [...overlayNotes, ...plan.notes], warnings: [...warnings, ...dependencies, ...missingWarnings] };
 }

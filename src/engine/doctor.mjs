@@ -11,6 +11,8 @@ import { preparePlan, staleEntries } from './sync.mjs';
 import { preflight } from './preflight.mjs';
 import { resolveTargets } from '../adapters/index.mjs';
 import { envWarnings } from '../env.mjs';
+import { requiredSuperpowers } from '../deps.mjs';
+import { discoverSkills, superpowersStatus, missingSuperpowersMessage } from '../deps/discover.mjs';
 
 /** Integrity of one state entry. Returns null when healthy, else { code, message }. */
 function checkEntry(root, entry) {
@@ -45,7 +47,7 @@ const PREFLIGHT_CHECKS = {
  * select). When targets is null only recorded state is checked.
  * Returns { ok, checks: [{ level: 'error'|'warn', code, path?, message }] }.
  */
-export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', select = {}, strictKinds = [], overlays = [], env = {}, home = os.homedir() }) {
+export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', select = {}, strictKinds = [], overlays = [], env = {}, home = os.homedir(), noDeps = false }) {
   const checks = [];
   const repo = loadRepo(sourceRoot, { overlays });
   for (const issue of repo.issues) checks.push({ level: 'error', code: 'invalid-asset', message: formatIssue(issue) });
@@ -66,12 +68,27 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', 
   }
   if (targets !== null && repo.issues.length === 0) {
     try {
-      const { plan, warnings, dependencyWarnings } = preparePlan({
+      const { plan, warnings, dependencyWarnings, repo: selectedRepo, adapters, manifest } = preparePlan({
         sourceRoot, root, scope, targets, select, strictKinds, overlays,
       });
       for (const message of warnings) checks.push({ level: 'warn', code: 'selection', message });
       for (const message of dependencyWarnings) checks.push({ level: 'warn', code: 'dependency', message });
-      for (const item of preflight({ root, plan, state, mode })) {
+      const managedPaths = new Set(state.entries.map((entry) => path.resolve(root, entry.dest)));
+      const found = discoverSkills({ root, home, adapters, scope, managedPaths });
+      const required = requiredSuperpowers(manifest, selectedRepo);
+      const status = superpowersStatus({
+        required: noDeps ? [] : required, found, adapters, scope, root, home,
+      });
+      for (const name of status.missing) {
+        checks.push({ level: 'error', code: 'dependency-missing', message: missingSuperpowersMessage(manifest, name) });
+      }
+      for (const duplicate of status.duplicates) {
+        checks.push({ level: 'warn', code: 'duplicate', message: `duplicate skill ${duplicate.name}: ${duplicate.paths.join(', ')}` });
+      }
+      for (const link of status.brokenLinks) {
+        checks.push({ level: 'warn', code: 'broken-skill-link', path: link, message: `broken skill link ${link}` });
+      }
+      for (const item of preflight({ root, plan, state, mode, home, scope, adapters })) {
         if (reported.has(item.op.dest)) continue;
         if (item.status === 'conflict') {
           checks.push({ level: 'error', code: 'conflict', path: item.op.dest, message: item.reason });

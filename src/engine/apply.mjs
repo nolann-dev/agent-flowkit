@@ -81,7 +81,7 @@ export function applyPlan({ root, items, state, mode, dryRun = false }) {
   for (const item of items) {
     const { op, status } = item;
     if (status === 'conflict') throw new FlowkitError(`internal: conflict reached apply for ${op.dest}`);
-    if (status === 'unchanged' || status === 'modified' || status === 'shared' || dryRun) {
+    if (status === 'unchanged' || status === 'modified' || status === 'shared' || status === 'duplicate' || dryRun) {
       results.push({ dest: op.dest, status, reason: item.reason });
       continue;
     }

@@ -5,7 +5,7 @@ import { requiredSuperpowers } from '../src/deps.mjs';
 import { applySelection } from '../src/select.mjs';
 import { preparePlan, runSync } from '../src/engine/sync.mjs';
 import { runDoctor } from '../src/engine/doctor.mjs';
-import { issueMessages, makeRepo, tmpDir, withManifest } from './helpers.mjs';
+import { issueMessages, makeHome, makeRepo, tmpDir, withManifest } from './helpers.mjs';
 
 const agentWarning = 'demo-skill: agent demo-agent is not selected → that step runs inline in the current session';
 const skillWarning = 'demo-skill: skill other-skill is not selected → demo-skill will say so and offer an installed alternative';
@@ -54,7 +54,7 @@ test('router must be boolean even on skills without uses', (t) => {
 
 test('sync orders warnings and doctor distinguishes selection from dependency', (t) => {
   const options = { ...target, sourceRoot: makeRepo(t), root: tmpDir(t), mode: 'copy',
-    select: { agents: { include: ['gone'] } } };
+    home: makeHome(t), select: { agents: { include: ['gone'] } } };
   const selection = 'select.agents: "gone" does not exist (known: demo-agent); ignored';
   assert.deepEqual(preparePlan(options).warnings, [selection]);
   assert.deepEqual(runSync(options).warnings, [selection, agentWarning]);

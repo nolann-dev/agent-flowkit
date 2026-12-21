@@ -8,7 +8,7 @@ import { runUnlink } from '../src/engine/unlink.mjs';
 import { runDoctor } from '../src/engine/doctor.mjs';
 import { loadState } from '../src/state.mjs';
 import { IMPORT_LINE, claudeRulesOp, hasImport } from '../src/rules/imports.mjs';
-import { makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
+import { makeHome, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
 
 const RULES_BLOCK = '<!-- flowkit:start -->\n# Test rules\n<!-- flowkit:end -->';
 let planAgentsBlock = false;
@@ -45,7 +45,8 @@ ADAPTERS.push(lineAdapter);
 function setup(t) {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
-  const opts = { sourceRoot, root, scope: 'project', targets: ['line-test'], mode: 'symlink' };
+  const home = makeHome(t);
+  const opts = { sourceRoot, root, home, scope: 'project', targets: ['line-test'], mode: 'symlink' };
   return { sourceRoot, root, opts, sync: (extra = {}) => runSync({ ...opts, ...extra }) };
 }
 

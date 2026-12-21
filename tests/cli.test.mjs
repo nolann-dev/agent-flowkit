@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { main } from '../src/cli.mjs';
-import { makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
+import { makeHome, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
 
 const BIN = fileURLToPath(new URL('../bin/flowkit.mjs', import.meta.url));
 
@@ -31,16 +31,17 @@ test('version, help, and usage errors', async () => {
 test('sync → doctor → unlink round trip in a project', async (t) => {
   const source = makeRepo(t);
   const project = tmpDir(t);
+  const home = makeHome(t);
   writeTree(project, { 'AGENTS.md': '# Mine\n' });
   const before = snapshot(project);
-  const sync = await run(['sync', '--targets', 'all', '--source', source], { cwd: project });
+  const sync = await run(['sync', '--targets', 'all', '--source', source], { cwd: project, home });
   assert.equal(sync.code, 0, sync.stderr);
   assert.match(sync.stdout, /created \.agent\/agents\/demo-agent\.md/);
   assert.match(sync.stdout, /note: pilot-board: map a model/);
-  const doctor = await run(['doctor', '--targets', 'all', '--source', source, '--json'], { cwd: project });
+  const doctor = await run(['doctor', '--targets', 'all', '--source', source, '--json'], { cwd: project, home });
   assert.equal(doctor.code, 0);
   assert.deepEqual(JSON.parse(doctor.stdout), { ok: true, checks: [] });
-  const unlink = await run(['unlink'], { cwd: project });
+  const unlink = await run(['unlink'], { cwd: project, home });
   assert.equal(unlink.code, 0);
   assert.deepEqual(snapshot(project), before);
 });
@@ -74,7 +75,8 @@ test('sync errors: no targets, conflicts, unsupported scope', async (t) => {
 test('doctor fails before sync; build and build --check', async (t) => {
   const source = makeRepo(t);
   const project = tmpDir(t);
-  const doctor = await run(['doctor', '--targets', 'dsh', '--source', source], { cwd: project });
+  const home = makeHome(t);
+  const doctor = await run(['doctor', '--targets', 'dsh', '--source', source], { cwd: project, home });
   assert.equal(doctor.code, 1);
   assert.match(doctor.stdout, /\[error\] AGENTS\.md: not installed; run flowkit sync/);
   assert.equal((await run(['build', '--check', '--source', source])).code, 1);

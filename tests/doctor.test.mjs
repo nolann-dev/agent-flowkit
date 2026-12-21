@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runSync } from '../src/engine/sync.mjs';
 import { runDoctor } from '../src/engine/doctor.mjs';
-import { makeRepo, tmpDir, withManifest, writeTree } from './helpers.mjs';
+import { makeHome, makeRepo, tmpDir, withManifest, writeTree } from './helpers.mjs';
 
 function setup(t) {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
-  const opts = { sourceRoot, root, scope: 'project', targets: 'all', mode: 'symlink' };
+  const home = makeHome(t);
+  const opts = { sourceRoot, root, home, scope: 'project', targets: 'all', mode: 'symlink' };
   return { sourceRoot, root, opts };
 }
 
@@ -52,10 +53,11 @@ test('reports broken links, modified blocks, and outdated items', (t) => {
 test('reports invalid assets and bad targets', (t) => {
   const sourceRoot = makeRepo(t, withManifest({ 'rules/50-empty.md': '' }, (m) => m.rules.push('50-empty.md')));
   const root = tmpDir(t);
-  const r = runDoctor({ sourceRoot, root, scope: 'project', targets: 'all' });
+  const home = makeHome(t);
+  const r = runDoctor({ sourceRoot, root, home, scope: 'project', targets: 'all' });
   assert.deepEqual(codes(r), ['error invalid-asset']);
   const good = makeRepo(t);
-  const r2 = runDoctor({ sourceRoot: good, root, scope: 'global', targets: ['pilot-board'] });
+  const r2 = runDoctor({ sourceRoot: good, root, home, scope: 'global', targets: ['pilot-board'] });
   assert.deepEqual(codes(r2), ['error plan']);
 });
 

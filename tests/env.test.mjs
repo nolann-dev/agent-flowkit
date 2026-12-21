@@ -4,7 +4,7 @@ import path from 'node:path';
 import { envWarnings } from '../src/env.mjs';
 import { runDoctor } from '../src/engine/doctor.mjs';
 import { main } from '../src/cli.mjs';
-import { makeRepo, tmpDir } from './helpers.mjs';
+import { makeHome, makeRepo, tmpDir } from './helpers.mjs';
 
 const HOME = '/home/tester';
 
@@ -53,7 +53,7 @@ test('envWarnings stays quiet when the target is not selected', () => {
 test('runDoctor reports environment overrides as warnings with code env', (t) => {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
-  const home = tmpDir(t);
+  const home = makeHome(t);
   const env = { DSH_HOME: path.join(home, 'alt-dsh'), CODEX_HOME: path.join(home, 'alt-codex') };
   const report = runDoctor({ sourceRoot, root, scope: 'global', targets: ['dsh'], env, home });
   assert.deepEqual(
@@ -68,7 +68,7 @@ test('runDoctor reports environment overrides as warnings with code env', (t) =>
 
 test('doctor CLI receives the environment from io', async (t) => {
   const sourceRoot = makeRepo(t);
-  const home = tmpDir(t);
+  const home = makeHome(t);
   const env = { DSH_HOME: path.join(home, 'alt-dsh') };
   let stdout = '';
   const code = await main(

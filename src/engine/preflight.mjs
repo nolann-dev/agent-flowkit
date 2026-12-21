@@ -1,9 +1,11 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { hashPath, sha256, lstatOrNull, linkPointsTo, writeTarget } from '../fsutil.mjs';
 import { inspectBlock } from '../rules/block.mjs';
 import { hasImport } from '../rules/imports.mjs';
 import { findEntry } from '../state.mjs';
+import { discoverSkills } from '../deps/discover.mjs';
 
 /**
  * Status of one planned op against the filesystem and state:
@@ -88,17 +90,58 @@ export function realDest(root, dest) {
   return path.join(fs.realpathSync(dir), ...rest);
 }
 
+function isInside(dir, target) {
+  const rel = path.relative(dir, target);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/**
+ * A foreign copy of the same skill name in another root that an owning adapter reads.
+ * Flowkit-managed copies are excluded, and the destination itself is never "another root".
+ */
+function duplicateReason(context, op) {
+  if (op.kind !== 'install') return null;
+  const { root, home, scope, adapters, found } = context;
+  const destAbs = path.resolve(root, op.dest);
+  const name = path.basename(op.dest);
+  const base = scope === 'global' ? home : root;
+  for (const owner of op.owners ?? []) {
+    const adapter = adapters.find((candidate) => candidate.name === owner);
+    if (!adapter) continue;
+    const roots = new Set((adapter.reads?.[scope] ?? []).map((rel) => path.resolve(base, rel)));
+    if (![...roots].some((dir) => isInside(dir, destAbs))) continue;
+    const foreign = (found.get(name) ?? [])
+      .filter((entry) => !entry.managed && entry.realPath !== null && entry.path !== destAbs
+        && roots.has(path.dirname(path.resolve(entry.path))))
+      .sort((a, b) => a.path.localeCompare(b.path));
+    if (foreign.length > 0) return `${adapter.name} already reads ${foreign[0].path}`;
+  }
+  return null;
+}
+
 /**
  * Classify every planned op. An op whose real location equals an earlier op's is 'shared'
- * and skipped. Returns items: { op, entry, status, reason? }.
+ * and skipped; an install shadowed by an unmanaged copy in another root an owning adapter
+ * reads is 'duplicate' and skipped. Returns items: { op, entry, status, reason? }.
  */
-export function preflight({ root, plan, state, mode }) {
+export function preflight({ root, plan, state, mode, home = os.homedir(), scope, adapters = [] }) {
+  const managedPaths = new Set(state.entries.map((entry) => path.resolve(root, entry.dest)));
+  const needsDiscovery = plan.ops.some((op) => op.kind === 'install' && (op.owners?.length ?? 0) > 0);
+  const found = needsDiscovery && scope !== undefined
+    ? discoverSkills({ root, home, adapters, scope, managedPaths })
+    : new Map();
+  const context = { root, home, scope, adapters, found };
   const seen = new Map();
   return plan.ops.map((op) => {
     const real = realDest(root, op.dest);
     if (seen.has(real)) return { op, entry: null, status: 'shared', reason: `same location as ${seen.get(real)}` };
     seen.set(real, op.dest);
     const entry = findEntry(state, op.dest);
-    return { op, entry, ...classify({ root, op, entry, mode }) };
+    const classified = classify({ root, op, entry, mode });
+    if (classified.status !== 'conflict' && classified.status !== 'modified') {
+      const reason = duplicateReason(context, op);
+      if (reason) return { op, entry: null, status: 'duplicate', reason };
+    }
+    return { op, entry, ...classified };
   });
 }

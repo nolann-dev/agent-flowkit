@@ -78,3 +78,14 @@ export function makeRepo(t, overrides = {}) {
   writeTree(dir, Object.fromEntries(Object.entries(tree).filter(([, v]) => v !== null)));
   return dir;
 }
+
+/** Temp home whose standard skill root contains the given superpowers skill names. */
+export function makeHome(t, names = ['brainstorming']) {
+  const home = tmpDir(t);
+  for (const name of names) {
+    writeTree(home, {
+      [`.agents/skills/${name}/SKILL.md`]: `---\nname: ${name}\ndescription: Fixture superpowers skill ${name}.\n---\n\n# ${name}\n`,
+    });
+  }
+  return home;
+}

@@ -33,6 +33,7 @@ Options:
   --dry-run                Show what sync would change; write nothing
   --check                  build: fail if dist/ is missing or stale
   --json                   doctor: print a JSON report
+  --no-deps                doctor: skip the superpowers dependency check
   --project <dir>          Project directory (default: current directory)
   --source <dir>           Canonical asset root (default: this package)
   -h, --help               Show this help
@@ -48,6 +49,7 @@ const OPTIONS = {
   'dry-run': { type: 'boolean' },
   check: { type: 'boolean' },
   json: { type: 'boolean' },
+  'no-deps': { type: 'boolean' },
   project: { type: 'string' },
   source: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
@@ -57,7 +59,7 @@ const OPTIONS = {
 const ALLOWED = {
   sync: ['scope', 'targets', 'skills', 'agents', 'rules', 'copy', 'dry-run', 'project', 'source'],
   build: ['check', 'source'],
-  doctor: ['scope', 'targets', 'skills', 'agents', 'rules', 'json', 'project', 'source'],
+  doctor: ['scope', 'targets', 'skills', 'agents', 'rules', 'json', 'no-deps', 'project', 'source'],
   unlink: ['scope', 'project'],
 };
 
@@ -96,10 +98,12 @@ function resolveContext(values, { cwd, home, env }) {
 
 const SYNC_VERBS = {
   create: 'created', update: 'updated', unchanged: 'unchanged', modified: 'skipped (modified)', shared: 'shared',
+  duplicate: 'skipped (duplicate)',
   removed: 'removed', 'already-missing': 'already missing', 'kept-modified': 'kept (modified by user)',
 };
 const DRY_VERBS = {
   create: 'would create', update: 'would update', unchanged: 'unchanged', modified: 'would skip (modified)', shared: 'shared',
+  duplicate: 'would skip (duplicate)',
   remove: 'would remove',
 };
 
@@ -111,7 +115,7 @@ function cmdSync(values, ctx, log) {
   const dryRun = values['dry-run'] ?? false;
   const { results, notes, warnings } = runSync({
     sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets,
-    mode, dryRun, select: ctx.select, strictKinds: ctx.strictKinds, overlays: ctx.overlays,
+    mode, dryRun, select: ctx.select, strictKinds: ctx.strictKinds, overlays: ctx.overlays, home: ctx.home,
   });
   const verbs = dryRun ? DRY_VERBS : SYNC_VERBS;
   for (const r of results) log(`${verbs[r.status]} ${r.dest}${r.reason ? ` — ${r.reason}` : ''}`);
@@ -145,7 +149,7 @@ function cmdDoctor(values, ctx, log) {
   const report = runDoctor({
     sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets,
     mode, select: ctx.select, strictKinds: ctx.strictKinds, overlays: ctx.overlays,
-    env: ctx.env, home: ctx.home,
+    env: ctx.env, home: ctx.home, noDeps: values['no-deps'] ?? false,
   });
   if (values.json) {
     log(JSON.stringify(report, null, 2));
