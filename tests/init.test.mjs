@@ -407,6 +407,94 @@ test('init summary lists dependency links that sync will add after accepting the
   assert.equal(result.stdout.includes('remove .claude/skills/brainstorming'), false, result.stdout);
 });
 
+test('init onto global uses the global config and never carries project overlays', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const home = tmpDir(t);
+  writeTree(home, {
+    '.claude/skills/brainstorming/SKILL.md': '# brainstorming\n',
+    '.flowkit/config.json': `${JSON.stringify({
+      version: 1,
+      targets: ['claude'],
+      mode: 'copy',
+      custom: { from: 'global' },
+    }, null, 2)}\n`,
+  });
+  writeTree(project, {
+    '.flowkit/config.json': `${JSON.stringify({
+      version: 1,
+      targets: ['claude'],
+      mode: 'copy',
+      overlays: ['team'],
+      custom: { from: 'project' },
+    }, null, 2)}\n`,
+    'team/skills/demo-skill/SKILL.md':
+      '---\nname: demo-skill\ndescription: Project overlay skill.\n---\n\n# Team project overlay\n',
+    'team/skills/team-skill/SKILL.md':
+      '---\nname: team-skill\ndescription: Project overlay extra.\n---\n\n# Team project extra\n',
+  });
+  const ask = scriptedAsk({
+    choose: [1, 0],
+    confirm: [false],
+    toggle: [targetTicks(['claude'], 'global'), [true, true, true]],
+  });
+  const result = await run(['init', '--source', source], {
+    cwd: project, home, isTTY: true, prompt: ask,
+  });
+  assert.equal(result.code, 0, result.stderr);
+
+  const config = JSON.parse(fs.readFileSync(path.join(home, '.flowkit/config.json'), 'utf8'));
+  assert.equal(config.overlays, undefined);
+  assert.deepEqual(config.custom, { from: 'global' });
+  assert.equal(fs.existsSync(path.join(home, '.claude/skills/team-skill')), false);
+  const demo = fs.readFileSync(path.join(home, '.claude/skills/demo-skill/SKILL.md'), 'utf8');
+  assert.match(demo, /# Demo/);
+  assert.doesNotMatch(demo, /Team project overlay/);
+  assert.equal(result.stdout.includes('add .claude/skills/team-skill'), false, result.stdout);
+});
+
+test('init onto global resolves the global scope overlays against the home root', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const home = tmpDir(t);
+  writeTree(home, {
+    '.claude/skills/brainstorming/SKILL.md': '# brainstorming\n',
+    '.flowkit/config.json': `${JSON.stringify({
+      version: 1,
+      targets: ['claude'],
+      mode: 'copy',
+      overlays: ['team-global'],
+    }, null, 2)}\n`,
+    'team-global/skills/demo-skill/SKILL.md':
+      '---\nname: demo-skill\ndescription: Global overlay skill.\n---\n\n# Global team overlay\n',
+    'team-global/skills/global-skill/SKILL.md':
+      '---\nname: global-skill\ndescription: Global overlay extra.\n---\n\n# Global extra\n',
+  });
+  writeTree(project, {
+    '.flowkit/config.json': `${JSON.stringify({
+      version: 1,
+      targets: ['claude'],
+      mode: 'copy',
+    }, null, 2)}\n`,
+  });
+  const ask = scriptedAsk({
+    choose: [1, 0],
+    confirm: [false],
+    toggle: [targetTicks(['claude'], 'global'), [true, true, true]],
+  });
+  const result = await run(['init', '--source', source], {
+    cwd: project, home, isTTY: true, prompt: ask,
+  });
+  assert.equal(result.code, 0, result.stderr);
+
+  const config = JSON.parse(fs.readFileSync(path.join(home, '.flowkit/config.json'), 'utf8'));
+  assert.deepEqual(config.overlays, ['team-global']);
+  const demo = fs.readFileSync(path.join(home, '.claude/skills/demo-skill/SKILL.md'), 'utf8');
+  assert.match(demo, /Global team overlay/);
+  assert.ok(fs.existsSync(path.join(home, '.claude/skills/global-skill')));
+  assert.equal(result.stdout.includes('add .claude/skills/global-skill'), true, result.stdout);
+});
+
 test('dependency warnings from planFor appear in the summary and the prompt', async (t) => {
   const source = makeRepo(t);
   const project = tmpDir(t);

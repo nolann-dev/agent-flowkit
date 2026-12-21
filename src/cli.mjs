@@ -188,12 +188,15 @@ function initPlanner(ctx) {
   const cache = new Map();
   const rootFor = (scope) => (scope === 'global' ? ctx.home : ctx.projectRoot);
   const compute = (config, scope) => {
-    const key = JSON.stringify({ scope, targets: config.targets, select: config.select });
+    const root = rootFor(scope);
+    const overlays = (config.overlays ?? []).map((dir) => path.resolve(root, dir));
+    const key = JSON.stringify({
+      scope, targets: config.targets, select: config.select, overlays,
+    });
     if (!cache.has(key)) {
-      const root = rootFor(scope);
       const prepared = preparePlan({
         sourceRoot: ctx.sourceRoot, scope, targets: config.targets, select: config.select,
-        overlays: ctx.overlays, root,
+        overlays, root,
       });
       const state = loadState(root);
       const managedPaths = new Set(state.entries.map((entry) => path.resolve(root, entry.dest)));
@@ -258,6 +261,15 @@ async function cmdInit(values, ctx, log, logErr, io) {
   };
 
   const planner = initPlanner(ctx);
+  const rootFor = (scope) => (scope === 'global' ? ctx.home : ctx.projectRoot);
+  const existingConfigFor = (scope) => {
+    if (scope === ctx.scope) return ctx.config;
+    try {
+      return loadConfig(rootFor(scope));
+    } catch (error) {
+      throw new FlowkitError(error.message);
+    }
+  };
   const ownPrompt = !io?.prompt;
   const ask = io?.prompt ?? createPrompt({
     input: io?.input ?? process.stdin,
@@ -270,6 +282,7 @@ async function cmdInit(values, ctx, log, logErr, io) {
       repo,
       detected,
       existingConfig: ctx.config,
+      existingConfigFor,
       state: (scope) => loadState(scope === 'global' ? ctx.home : ctx.projectRoot),
       scope: ctx.scope,
       superpowersMissing: planner.superpowersMissing,
@@ -286,6 +299,7 @@ async function cmdInit(values, ctx, log, logErr, io) {
   const scope = result.scope ?? ctx.scope;
   const root = scope === 'global' ? ctx.home : ctx.projectRoot;
   const { config, summary } = result;
+  const overlays = (config.overlays ?? []).map((dir) => path.resolve(root, dir));
   log(`summary: ${summary.add.length} item(s) to add, ${summary.remove.length} item(s) to remove`);
   for (const dest of summary.add) log(`  add ${dest}`);
   for (const dest of summary.remove) log(`  remove ${dest}`);
@@ -302,6 +316,7 @@ async function cmdInit(values, ctx, log, logErr, io) {
     config,
     targets: config.targets,
     select: { ...config.select },
+    overlays,
     strictKinds: [],
   };
   return cmdSync(

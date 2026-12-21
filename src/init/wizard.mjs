@@ -33,6 +33,7 @@ export async function runWizard({
   repo,
   detected = [],
   existingConfig = {},
+  existingConfigFor,
   state,
   existingState,
   scope = 'project',
@@ -44,15 +45,19 @@ export async function runWizard({
     return value ?? { entries: [] };
   };
 
-  const savedScope = existingConfig?.scope;
+  const startConfig = existingConfig ?? {};
+  const savedScope = startConfig.scope;
   const defaultScope = savedScope === 'global' || savedScope === 'project'
     ? savedScope
     : scope === 'global' ? 'global' : 'project';
   const scopeIndex = await ask.choose('Install scope', ['project', 'global'], defaultScope === 'global' ? 1 : 0);
   const chosenScope = scopeIndex === 1 ? 'global' : 'project';
+  const scopeConfig = typeof existingConfigFor === 'function'
+    ? existingConfigFor(chosenScope) ?? {}
+    : startConfig;
 
   const adapters = ADAPTERS.filter((adapter) => adapter.scopes.includes(chosenScope));
-  const savedTargets = existingConfig?.targets;
+  const savedTargets = scopeConfig.targets;
   let preTicked;
   if (savedTargets === 'all') preTicked = adapters.map((adapter) => adapter.name);
   else if (Array.isArray(savedTargets)) preTicked = savedTargets;
@@ -68,7 +73,7 @@ export async function runWizard({
 
   let currentSelect = null;
   while (true) {
-    const baseSelect = currentSelect ?? existingConfig?.select ?? {};
+    const baseSelect = currentSelect ?? scopeConfig.select ?? {};
     const kindSelections = await ask.toggle('Install kinds', KIND_ORDER.map((kind) => ({
       name: KIND_LABELS[kind],
       description: '',
@@ -118,10 +123,10 @@ export async function runWizard({
 
     currentSelect = select;
     const config = {
-      ...existingConfig,
+      ...scopeConfig,
       version: 1,
       targets,
-      mode: existingConfig?.mode ?? 'symlink',
+      mode: scopeConfig.mode ?? 'symlink',
       select,
     };
     const missing = typeof superpowersMissing === 'function'
