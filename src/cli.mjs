@@ -65,7 +65,7 @@ function readVersion() {
   return JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8')).version;
 }
 
-function resolveContext(values, { cwd, home }) {
+function resolveContext(values, { cwd, home, env }) {
   const scope = values.scope ?? 'project';
   if (scope !== 'project' && scope !== 'global') {
     throw new FlowkitError(`--scope must be project or global, got "${scope}"`, 2);
@@ -91,7 +91,7 @@ function resolveContext(values, { cwd, home }) {
     strictKinds.push(kind);
   }
   const overlays = (config.overlays ?? []).map((dir) => path.resolve(root, dir));
-  return { scope, root, config, sourceRoot, targets, select, strictKinds, overlays };
+  return { scope, root, config, sourceRoot, targets, select, strictKinds, overlays, home, env };
 }
 
 const SYNC_VERBS = {
@@ -145,6 +145,7 @@ function cmdDoctor(values, ctx, log) {
   const report = runDoctor({
     sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets,
     mode, select: ctx.select, strictKinds: ctx.strictKinds, overlays: ctx.overlays,
+    env: ctx.env, home: ctx.home,
   });
   if (values.json) {
     log(JSON.stringify(report, null, 2));
@@ -192,7 +193,7 @@ function joinSelectionValues(argv) {
 export async function main(argv, io = {}) {
   const stdout = io.stdout ?? ((s) => process.stdout.write(s));
   const stderr = io.stderr ?? ((s) => process.stderr.write(s));
-  const env = { cwd: io.cwd ?? process.cwd(), home: io.home ?? os.homedir() };
+  const env = { cwd: io.cwd ?? process.cwd(), home: io.home ?? os.homedir(), env: io.env ?? process.env };
   const log = (line) => stdout(`${line}\n`);
   const logErr = (line) => stderr(`${line}\n`);
   let parsed;

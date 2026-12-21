@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { hashPath, sha256, lstatOrNull, linkPointsTo } from '../fsutil.mjs';
 import { currentBlock } from '../rules/block.mjs';
@@ -8,6 +9,8 @@ import { loadState } from '../state.mjs';
 import { FlowkitError } from '../errors.mjs';
 import { preparePlan, staleEntries } from './sync.mjs';
 import { preflight } from './preflight.mjs';
+import { resolveTargets } from '../adapters/index.mjs';
+import { envWarnings } from '../env.mjs';
 
 /** Integrity of one state entry. Returns null when healthy, else { code, message }. */
 function checkEntry(root, entry) {
@@ -42,7 +45,7 @@ const PREFLIGHT_CHECKS = {
  * select). When targets is null only recorded state is checked.
  * Returns { ok, checks: [{ level: 'error'|'warn', code, path?, message }] }.
  */
-export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', select = {}, strictKinds = [], overlays = [] }) {
+export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', select = {}, strictKinds = [], overlays = [], env = {}, home = os.homedir() }) {
   const checks = [];
   const repo = loadRepo(sourceRoot, { overlays });
   for (const issue of repo.issues) checks.push({ level: 'error', code: 'invalid-asset', message: formatIssue(issue) });
@@ -53,6 +56,12 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', 
     if (problem) {
       checks.push({ level: 'error', path: entry.dest, ...problem });
       reported.add(entry.dest);
+    }
+  }
+  if (targets !== null) {
+    const { adapters } = resolveTargets(targets, scope);
+    for (const message of envWarnings({ env, home, targets: adapters.map((a) => a.name), scope })) {
+      checks.push({ level: 'warn', code: 'env', message });
     }
   }
   if (targets !== null && repo.issues.length === 0) {
