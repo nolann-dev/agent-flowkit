@@ -24,13 +24,14 @@ function itemsFor(kind, repo) {
 }
 
 /**
- * Interactive init flow (spec §6.6). Pure: asks questions, calls planFor(config, scope) for
- * the planned destinations and warnings, and returns the config to write plus a summary.
+ * Interactive init flow (spec §6.6). Pure: asks questions, calls repoFor(scope) for the
+ * chosen scope's items (its overlays apply), planFor(config, scope) for the planned
+ * destinations and warnings, and returns the config to write plus a summary.
  * Returns { config, summary, withDeps, scope } or { cancelled: true }.
  */
 export async function runWizard({
   ask,
-  repo,
+  repoFor,
   detected = [],
   existingConfig = {},
   existingConfigFor,
@@ -55,6 +56,7 @@ export async function runWizard({
   const scopeConfig = typeof existingConfigFor === 'function'
     ? existingConfigFor(chosenScope) ?? {}
     : startConfig;
+  const repo = await repoFor(chosenScope);
 
   const adapters = ADAPTERS.filter((adapter) => adapter.scopes.includes(chosenScope));
   const savedTargets = scopeConfig.targets;

@@ -81,10 +81,6 @@ export async function cmdInit(values, ctx, log, logErr, io) {
     return 2;
   }
 
-  const repo = loadRepo(ctx.sourceRoot, { overlays: ctx.overlays });
-  if (repo.issues.length > 0) {
-    throw new FlowkitError(['validation failed:', ...repo.issues.map((issue) => `  ${formatIssue(issue)}`)].join('\n'));
-  }
   const detected = {
     project: detectTargets({ root: ctx.projectRoot, home: ctx.home, scope: 'project' }),
     global: detectTargets({ root: ctx.home, home: ctx.home, scope: 'global' }),
@@ -100,6 +96,22 @@ export async function cmdInit(values, ctx, log, logErr, io) {
       throw new FlowkitError(error.message);
     }
   };
+  const repos = new Map();
+  /** The validated asset repo for scope, with that scope's own overlays applied. */
+  const repoFor = (scope) => {
+    if (!repos.has(scope)) {
+      const overlays = scope === ctx.scope
+        ? ctx.overlays
+        : (existingConfigFor(scope).overlays ?? []).map((dir) => path.resolve(rootFor(scope), dir));
+      const repo = loadRepo(ctx.sourceRoot, { overlays });
+      if (repo.issues.length > 0) {
+        throw new FlowkitError(['validation failed:', ...repo.issues.map((issue) => `  ${formatIssue(issue)}`)].join('\n'));
+      }
+      repos.set(scope, repo);
+    }
+    return repos.get(scope);
+  };
+  repoFor(ctx.scope);
   const ownPrompt = !io?.prompt;
   const ask = io?.prompt ?? createPrompt({
     input: io?.input ?? process.stdin,
@@ -109,7 +121,7 @@ export async function cmdInit(values, ctx, log, logErr, io) {
   try {
     result = await runWizard({
       ask,
-      repo,
+      repoFor,
       detected,
       existingConfig: ctx.config,
       existingConfigFor,

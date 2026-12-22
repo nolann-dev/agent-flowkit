@@ -71,7 +71,7 @@ function wizardResult(overrides = {}, planFor = NOOP_PLAN) {
   const ask = scriptedAsk(overrides);
   return runWizard({
     ask,
-    repo: REPO,
+    repoFor: () => REPO,
     detected: [],
     existingConfig: {},
     state: { entries: [] },
@@ -88,7 +88,7 @@ test('first run defaults produce the documented config and pre-tick detected tar
   });
   const result = await runWizard({
     ask,
-    repo: REPO,
+    repoFor: () => REPO,
     detected: ['dsh', 'claude'],
     existingConfig: {},
     state: { entries: [] },
@@ -126,7 +126,7 @@ test('customize with future items answers yes and saves exclude lists', async ()
   });
   const result = await runWizard({
     ask,
-    repo: REPO,
+    repoFor: () => REPO,
     detected: ['claude'],
     existingConfig: {},
     state: { entries: [] },
@@ -165,7 +165,7 @@ test('customize with future items answers no and saves include lists', async () 
   });
   const result = await runWizard({
     ask,
-    repo: REPO,
+    repoFor: () => REPO,
     detected: ['claude'],
     existingConfig: {},
     state: { entries: [] },
@@ -193,7 +193,7 @@ test('unticking Agents saves agents: false and skips its item checklist', async 
   });
   const result = await runWizard({
     ask,
-    repo: REPO,
+    repoFor: () => REPO,
     detected: ['claude'],
     existingConfig: {},
     state: { entries: [] },
@@ -222,7 +222,7 @@ test('a dsh-only target run drops Agents with the documented info note', async (
   });
   const result = await runWizard({
     ask,
-    repo: REPO,
+    repoFor: () => REPO,
     detected: ['dsh'],
     existingConfig: {},
     state: { entries: [] },
@@ -258,7 +258,7 @@ test('a re-run pre-ticks the saved selection and the summary removes deselected 
   });
   const result = await runWizard({
     ask,
-    repo,
+    repoFor: () => repo,
     detected: [],
     existingConfig: {
       version: 1,
@@ -313,7 +313,7 @@ test('a re-run pre-fills a saved false selector as none ticked', async () => {
   });
   const result = await runWizard({
     ask,
-    repo: REPO,
+    repoFor: () => REPO,
     detected: [],
     existingConfig: {
       version: 1,
@@ -347,7 +347,7 @@ test('a re-run pre-fills a saved true selector as all ticked', async () => {
   });
   await runWizard({
     ask,
-    repo: REPO,
+    repoFor: () => REPO,
     detected: [],
     existingConfig: {
       version: 1,
@@ -520,7 +520,7 @@ test('dependency warnings from planFor appear in the summary and the prompt', as
   });
   const result = await runWizard({
     ask,
-    repo,
+    repoFor: () => repo,
     detected: ['dsh'],
     existingConfig: {},
     state: { entries: [] },
@@ -544,7 +544,7 @@ test('a re-run preserves existing config fields the wizard does not own', async 
   });
   const result = await runWizard({
     ask,
-    repo: REPO,
+    repoFor: () => REPO,
     detected: ['claude'],
     existingConfig: {
       version: 1,
@@ -576,7 +576,7 @@ test('answering Back at the summary returns to step 3 and keeps earlier prompt a
   });
   const result = await runWizard({
     ask,
-    repo: REPO,
+    repoFor: () => REPO,
     detected: ['claude'],
     existingConfig: {},
     state: { entries: [] },
@@ -606,7 +606,7 @@ test('the superpowers offer records withDeps and names the missing skills', asyn
   });
   const result = await runWizard({
     ask,
-    repo: REPO,
+    repoFor: () => REPO,
     detected: ['dsh'],
     existingConfig: {},
     state: { entries: [] },
@@ -779,4 +779,52 @@ test('init passes the accepted superpowers offer and io.runGit into sync', { ski
   assert.ok(gitCalls.some((args) => args[0] === 'clone' && args.includes('v7.1.0')));
   assert.ok(fs.lstatSync(path.join(project, '.claude/skills/brainstorming')).isSymbolicLink());
   assert.ok(fs.lstatSync(path.join(project, '.claude/skills/writing-plans')).isSymbolicLink());
+});
+
+function teamOnlyFixture(t, overlayScope) {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const home = tmpDir(t);
+  const overlayRoot = overlayScope === 'global' ? home : project;
+  const otherRoot = overlayScope === 'global' ? project : home;
+  writeTree(home, { '.claude/skills/brainstorming/SKILL.md': '# brainstorming\n' });
+  writeTree(overlayRoot, {
+    '.flowkit/config.json': `${JSON.stringify({
+      version: 1, targets: ['claude'], mode: 'copy', overlays: ['team'],
+    }, null, 2)}\n`,
+    'team/skills/team-only/SKILL.md':
+      '---\nname: team-only\ndescription: Overlay-only skill.\n---\n\n# Team only\n',
+  });
+  writeTree(otherRoot, {
+    '.flowkit/config.json': `${JSON.stringify({ version: 1, targets: ['claude'], mode: 'copy' }, null, 2)}\n`,
+  });
+  return { source, project, home };
+}
+
+function customizeAsk(scopeIndex, scope, confirm = [true, true]) {
+  return scriptedAsk({
+    choose: [scopeIndex, 0],
+    confirm,
+    toggle: [targetTicks(['claude'], scope), [true, true, true], [true, true, true], [true], [true, true]],
+  });
+}
+
+test('init lists the chosen scope overlay items: project start, global chosen', async (t) => {
+  const { source, project, home } = teamOnlyFixture(t, 'global');
+  const ask = customizeAsk(1, 'global');
+  const result = await run(['init', '--source', source], { cwd: project, home, isTTY: true, prompt: ask });
+  assert.equal(result.code, 0, result.stderr);
+  const skills = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Skills');
+  assert.ok(skills.items.some((i) => i.name === 'team-only'), JSON.stringify(skills.items));
+});
+
+test('init lists the chosen scope overlay items: global start, project chosen', async (t) => {
+  const { source, project, home } = teamOnlyFixture(t, 'global');
+  const ask = customizeAsk(0, 'project', [true, true, false]);
+  const result = await run(['init', '--scope', 'global', '--source', source], {
+    cwd: project, home, isTTY: true, prompt: ask,
+  });
+  assert.equal(result.code, 0, result.stderr);
+  const skills = ask.calls.find((c) => c.type === 'toggle' && c.title === 'Skills');
+  assert.equal(skills.items.some((i) => i.name === 'team-only'), false, JSON.stringify(skills.items));
 });
