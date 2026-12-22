@@ -8,6 +8,7 @@ import { runDoctor } from '../src/engine/doctor.mjs';
 import { main } from '../src/cli.mjs';
 import claude from '../src/adapters/claude.mjs';
 import cursor from '../src/adapters/cursor.mjs';
+import dsh from '../src/adapters/dsh.mjs';
 import { SYMLINKS, makeHome, makeRepo, tmpDir, writeTree } from './helpers.mjs';
 
 const SKILL = (name) => `---\nname: ${name}\ndescription: Fixture superpowers skill ${name}.\n---\n\n# ${name}\n`;
@@ -20,7 +21,7 @@ function discover(home, adapters = [cursor], scope = 'global', root = home) {
   return discoverSkills({ root, home, adapters, scope });
 }
 
-test('readRoots returns absolute, deduped adapter roots for the scope', (t) => {
+test('readRoots returns absolute, deduped adapter roots; project scope adds user-level roots', (t) => {
   const root = tmpDir(t);
   const home = tmpDir(t);
   const adapters = [
@@ -31,6 +32,7 @@ test('readRoots returns absolute, deduped adapter roots for the scope', (t) => {
     path.join(root, '.agents/skills'),
     path.join(root, '.claude/skills'),
     path.join(root, '.agent/skills'),
+    path.join(home, '.agents/skills'),
   ]);
   assert.deepEqual(readRoots({ adapters, scope: 'global', root, home }), [
     path.join(home, '.agents/skills'),
@@ -79,6 +81,26 @@ test('a harness that cannot read a home skill reports it missing for that adapte
     brainstorming: ['claude'],
     'writing-plans': ['claude'],
   });
+
+  writeSkill(home, '.claude/skills', 'brainstorming');
+  const withClaudeHome = superpowersStatus({
+    required: ['brainstorming'], found: discoverSkills({ root, home, adapters: [claude], scope: 'project' }),
+    adapters: [claude], scope: 'project', root, home,
+  });
+  assert.deepEqual(withClaudeHome.missing, []);
+});
+
+test('project scope also counts a harness\'s user-level skill roots', (t) => {
+  const required = ['brainstorming', 'writing-plans'];
+  const home = makeHome(t, required);
+  const root = tmpDir(t);
+  const found = discoverSkills({ root, home, adapters: [dsh], scope: 'project' });
+  const status = superpowersStatus({ required, found, adapters: [dsh], scope: 'project', root, home });
+  assert.deepEqual(status.missing, []);
+
+  const sourceRoot = makeRepo(t);
+  const report = runDoctor({ sourceRoot, root, home, scope: 'project', targets: ['dsh'], mode: 'copy' });
+  assert.deepEqual(report.checks.filter((c) => c.code === 'dependency-missing'), []);
 });
 
 test('sync and doctor name the adapter when a selected harness cannot read a required skill', (t) => {

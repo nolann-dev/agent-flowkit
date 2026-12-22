@@ -164,7 +164,7 @@ test('selection installs only selected items and compiles only selected rules', 
   assert.deepEqual(warnings, [
     'demo-skill: agent demo-agent is not selected → that step runs inline in the current session',
     'demo-skill: skill other-skill is not selected → demo-skill will say so and offer an installed alternative',
-    'missing superpowers skill brainstorming for dsh, pilot-board, claude, codex, cursor, gemini, opencode; run flowkit sync --with-deps (pinned v7.1.0) or clone https://github.com/obra/superpowers.git at v7.1.0',
+    'missing superpowers skill brainstorming for pilot-board, claude; run flowkit sync --with-deps (pinned v7.1.0) or clone https://github.com/obra/superpowers.git at v7.1.0',
   ]);
   assert.ok(fs.existsSync(path.join(root, '.agents/skills/demo-skill')));
   assert.equal(fs.existsSync(path.join(root, '.agents/skills/other-skill')), false);

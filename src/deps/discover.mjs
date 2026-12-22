@@ -7,12 +7,20 @@ function baseForScope({ root, home, scope }) {
   return scope === 'global' ? home : root;
 }
 
-/** Absolute, deduped skill read roots for the given adapters and scope. */
+/**
+ * Absolute, deduped skill read roots for the given adapters and scope. A project session
+ * also loads each harness's user-level roots, so project scope adds `reads.global` under home.
+ */
 export function readRoots({ adapters = [], scope, root, home }) {
   const base = baseForScope({ root, home, scope });
   const roots = [];
   for (const adapter of adapters) {
     for (const rel of adapter.reads?.[scope] ?? []) roots.push(path.resolve(base, rel));
+  }
+  if (scope === 'project') {
+    for (const adapter of adapters) {
+      for (const rel of adapter.reads?.global ?? []) roots.push(path.resolve(home, rel));
+    }
   }
   return [...new Set(roots)];
 }

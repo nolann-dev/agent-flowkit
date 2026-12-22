@@ -197,7 +197,8 @@ test('an existing install in ~/.agents/skills is reused without running git', { 
   assert.equal(fs.existsSync(path.join(fixture.home, '.agents/vendor')), false);
   for (const name of ['brainstorming', 'writing-plans']) {
     const source = path.join(fixture.home, '.agents/skills', name);
-    assertLinkedTo(fixture.root, `.agents/skills/${name}`, source);
+    // Every harness that reads .agents/skills also reads ~/.agents/skills in a project session.
+    assert.equal(fs.existsSync(path.join(fixture.root, `.agents/skills/${name}`)), false);
     assertLinkedTo(fixture.root, `.claude/skills/${name}`, source);
     assertLinkedTo(fixture.root, `.agent/skills/${name}`, source);
   }
@@ -224,11 +225,16 @@ test('standard installs split across ~/.agents and ~/.claude are reused per skil
   const { results } = runSync(syncOptions(split, { runGit }));
   assert.deepEqual(calls, []);
   assert.equal(fs.existsSync(path.join(home, '.agents/vendor')), false);
-  for (const root of ['.agents', '.claude', '.agent']) {
+  // A harness already reading the home root that holds a skill gets no project link for it.
+  for (const root of ['.claude', '.agent']) {
     assertLinkedTo(fixture.root, `${root}/skills/brainstorming`, path.join(home, '.agents/skills/brainstorming'));
+  }
+  for (const root of ['.agents', '.agent']) {
     assertLinkedTo(fixture.root, `${root}/skills/writing-plans`, path.join(home, '.claude/skills/writing-plans'));
   }
-  assert.equal(results.filter((r) => r.dest === '.agents/skills/brainstorming').length, 1);
+  assert.equal(fs.existsSync(path.join(fixture.root, '.agents/skills/brainstorming')), false);
+  assert.equal(fs.existsSync(path.join(fixture.root, '.claude/skills/writing-plans')), false);
+  assert.equal(results.filter((r) => r.dest === '.agents/skills/writing-plans').length, 1);
   assert.ok(runSync(syncOptions(split, { runGit })).results.every((r) => r.status === 'unchanged'));
   assert.deepEqual(calls, []);
 });
