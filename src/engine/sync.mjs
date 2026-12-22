@@ -42,21 +42,25 @@ export function preparePlan({ sourceRoot, scope, targets, select = {}, strictKin
 }
 
 /**
- * Dependency state entries that are still required and targeted by a selected adapter.
+ * Dependency state entries that are still required and targeted by a selected adapter,
+ * matched by real location (symlinked parents resolve).
  * These destinations survive a sync even when the current plan does not list them.
  */
-export function keptDependencyDests({ state, required = [], adapters = [], scope }) {
+export function keptDependencyDests({ state, root, required = [], adapters = [], scope }) {
   const keep = new Set();
   if (scope === undefined) return keep;
-  const candidates = new Set();
+  const candidates = [];
   for (const name of required) {
     for (const adapter of adapters) {
       const skillsRoot = adapter.skillsRoot?.(scope);
-      if (skillsRoot) candidates.add(`${skillsRoot}/${name}`);
+      if (skillsRoot) candidates.push(`${skillsRoot}/${name}`);
     }
   }
   for (const entry of state.entries ?? []) {
-    if (entry.dependency === true && candidates.has(entry.dest)) keep.add(entry.dest);
+    if (entry.dependency !== true) continue;
+    // Compare real locations, so an entry recorded under an aliased dest still matches.
+    const real = realDest(root, entry.dest, entry.kind);
+    if (candidates.some((dest) => realDest(root, dest, entry.kind) === real)) keep.add(entry.dest);
   }
   return keep;
 }
@@ -68,7 +72,7 @@ export function keptDependencyDests({ state, required = [], adapters = [], scope
  */
 export function staleEntries(state, plan, { root, required = [], adapters = [], scope } = {}) {
   const planned = new Set(plan.ops.map((op) => realDest(root, op.dest, op.kind)));
-  const keepDependencies = keptDependencyDests({ state, required, adapters, scope });
+  const keepDependencies = keptDependencyDests({ state, root, required, adapters, scope });
   return state.entries.filter((e) => !planned.has(realDest(root, e.dest, e.kind))
     && !keepDependencies.has(e.dest));
 }

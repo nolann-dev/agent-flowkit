@@ -40,7 +40,7 @@ function initPlanner(ctx) {
         prepared,
         missing,
         keepDependencies: keptDependencyDests({
-          state, required, adapters: prepared.adapters, scope,
+          state, root, required, adapters: prepared.adapters, scope,
         }),
         neededDependencies: lackingSkillsByAdapter({
           required, adapters: prepared.adapters, root, home: ctx.home, scope, found,

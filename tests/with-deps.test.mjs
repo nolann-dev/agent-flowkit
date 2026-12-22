@@ -434,3 +434,21 @@ test('the sync CLI accepts --with-deps', { skip: !SYMLINKS }, async (t) => {
   assert.match(stdout, /created \.agents\/skills\/brainstorming/);
   assert.equal(fs.lstatSync(path.join(fixture.root, '.agents/skills/brainstorming')).isSymbolicLink(), true);
 });
+
+test('narrowing targets keeps a dependency link recorded under an aliased dest', { skip: !SYMLINKS }, (t) => {
+  const fixture = makeFixture(t);
+  fs.mkdirSync(path.join(fixture.root, '.agent/skills'), { recursive: true });
+  fs.mkdirSync(path.join(fixture.root, '.agents'));
+  fs.symlinkSync('../.agent/skills', path.join(fixture.root, '.agents/skills'));
+  runSync(syncOptions(fixture, { runGit: gitSpy().runGit }));
+  const { results } = runSync({
+    sourceRoot: fixture.sourceRoot, root: fixture.root, home: fixture.home,
+    scope: 'project', targets: ['pilot-board'], mode: 'symlink',
+  });
+  for (const name of ['brainstorming', 'writing-plans']) {
+    assert.equal(results.some((r) => r.dest.endsWith(`/${name}`) && r.dest !== `.claude/skills/${name}`
+      && r.status === 'removed'), false, `${name} dependency link is kept`);
+    assert.equal(fs.lstatSync(path.join(fixture.root, '.agent/skills', name)).isSymbolicLink(), true, name);
+  }
+  assert.equal(loadState(fixture.root).entries.filter((e) => e.dependency === true).length >= 2, true);
+});
