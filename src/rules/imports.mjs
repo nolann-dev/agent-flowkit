@@ -67,9 +67,13 @@ export function addImportLine(text) {
   return { text: `${text}${sep}${IMPORT_LINE}\n`, sep };
 }
 
-/** Remove the last real import line, plus its newline and separator. */
+/**
+ * Remove the last real import line that is exactly flowkit's IMPORT_LINE, plus its newline
+ * and separator. An equivalent user import (@./AGENTS.md) is never removed; with no exact
+ * line the text is returned unchanged.
+ */
 export function removeImportLine(text, sep) {
-  const spans = importLineSpans(text);
+  const spans = importLineSpans(text).filter((s) => text.slice(s.start, s.end).trim() === IMPORT_LINE);
   if (spans.length === 0) return text;
   let { start, end } = spans[spans.length - 1];
   if (text.startsWith('\r\n', end)) end += 2;

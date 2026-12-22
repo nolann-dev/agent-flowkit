@@ -49,6 +49,11 @@ test('removeImportLine removes the last exact line and ignores fenced lines', ()
   assert.equal(removeImportLine(`${IMPORT_LINE}\r\n`, ''), '');
 });
 
+test('removeImportLine removes only flowkit\'s exact line and keeps the user\'s equivalent import', () => {
+  assert.equal(removeImportLine('mine\n\n@AGENTS.md\n@./AGENTS.md\n', '\n'), 'mine\n@./AGENTS.md\n');
+  assert.equal(removeImportLine('mine\n\n@./AGENTS.md\n', '\n'), 'mine\n\n@./AGENTS.md\n');
+});
+
 test('removeImportLine ignores import lines inside inline code spans', () => {
   assert.equal(
     removeImportLine('@AGENTS.md\nUse `\n@AGENTS.md\n` here\n', ''),
