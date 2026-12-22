@@ -1,0 +1,51 @@
+{
+  "name": "agent-flowkit",
+  "version": "0.1.0",
+  "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "flowkit": "bin/flowkit.mjs"
+  },
+  "exports": {
+    ".": "./extensions/dsh/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "bin/",
+    "flowkit.manifest.json",
+    ".claude-plugin/",
+    "plugin.json",
+    ".agents/plugins/",
+    "gemini-extension.json",
+    "src/",
+    "skills/",
+    "agents/",
+    "rules/",
+    "dist/",
+    "extensions/",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-skill-filesystem": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-skill-filesystem": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node --test && node bin/flowkit.mjs build --check && node scripts/pack-smoke.mjs"
+  }
+}

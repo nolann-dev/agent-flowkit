@@ -1,0 +1,13 @@
+{
+  "name": "agent-flowkit",
+  "owner": {
+    "name": "agent-flowkit contributors"
+  },
+  "plugins": [
+    {
+      "name": "agent-flowkit",
+      "source": "./",
+      "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers."
+    }
+  ]
+}

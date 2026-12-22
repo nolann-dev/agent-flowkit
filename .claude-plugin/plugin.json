@@ -1,0 +1,6 @@
+{
+  "name": "agent-flowkit",
+  "version": "0.1.0",
+  "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers.",
+  "license": "MIT"
+}
