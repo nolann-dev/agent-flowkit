@@ -13,8 +13,9 @@ function resolveSourceRoot(sourceRoot) {
     if (!fs.statSync(root).isDirectory()) throw new Error('not a directory');
     fs.accessSync(root, fs.constants.R_OK | fs.constants.X_OK);
     return root;
-  } catch {
-    throw new FlowkitError(`${sourceRoot}: source directory does not exist`);
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new FlowkitError(`${sourceRoot}: source directory does not exist`);
+    throw new FlowkitError(`${sourceRoot}: source is not a readable directory`);
   }
 }
 

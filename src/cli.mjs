@@ -100,7 +100,7 @@ function resolveContext(values, { cwd, home, env }, command) {
     }
     if (lastSync && Array.isArray(lastSync.targets) && lastSync.targets.every((name) => typeof name === 'string')) {
       targets = lastSync.targets;
-      if (command === 'doctor' && lastSync.select && typeof lastSync.select === 'object' && !Array.isArray(lastSync.select)) {
+      if (command === 'doctor' && config.select === undefined && lastSync.select && typeof lastSync.select === 'object' && !Array.isArray(lastSync.select)) {
         select = { ...lastSync.select };
       }
     }

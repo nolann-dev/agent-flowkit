@@ -150,7 +150,7 @@ test('a missing or unusable source is a clear error', async (t) => {
   fs.writeFileSync(file, 'not a repo\n');
   const fileResult = await run(['sync', '--targets', 'claude', '--source', file], { cwd: project });
   assert.equal(fileResult.code, 1);
-  assert.equal(fileResult.stderr, `flowkit: ${file}: source directory does not exist\n`);
+  assert.equal(fileResult.stderr, `flowkit: ${file}: source is not a readable directory\n`);
 });
 
 test('bin: global sync honors HOME', (t) => {
@@ -205,4 +205,31 @@ test('exclusions passed as a separate argument still validate unknown names', as
   const r = await run(['sync', '--copy', '--targets', 'dsh', '--agents', '-demo-agent,-x', '--source', source], { cwd: project });
   assert.equal(r.code, 2);
   assert.match(r.stderr, /does not exist/);
+});
+
+test('doctor: an unknown target is a usage error; an unsupported scope is a report error', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const home = makeHome(t);
+  const unknown = await run(['doctor', '--targets', 'nope', '--source', source], { cwd: project, home });
+  assert.equal(unknown.code, 2, unknown.stdout);
+  assert.match(unknown.stderr, /unknown target "nope"/);
+  const unsupported = await run(['doctor', '--scope', 'global', '--targets', 'pilot-board', '--source', source], { home });
+  assert.equal(unsupported.code, 1);
+  assert.match(unsupported.stdout, /does not support global scope/);
+});
+
+test('doctor falls back to the last synced selection only when config has no select', async (t) => {
+  const source = makeRepo(t);
+  const project = tmpDir(t);
+  const home = makeHome(t);
+  writeTree(project, { '.flowkit/config.json': `${JSON.stringify({ version: 1, select: { agents: false } })}\n` });
+  const sync = await run(['sync', '--targets', 'claude', '--agents', 'all', '--source', source], { cwd: project, home });
+  assert.equal(sync.code, 0, sync.stderr);
+  const doctor = await run(['doctor', '--json', '--no-deps', '--source', source], { cwd: project, home });
+  const report = JSON.parse(doctor.stdout);
+  assert.ok(
+    report.checks.some((c) => c.code === 'not-selected' && c.path === '.claude/agents/demo-agent.md'),
+    doctor.stdout,
+  );
 });

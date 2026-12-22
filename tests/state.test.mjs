@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadState, saveState, findEntry, putEntry, dropEntry, loadConfig } from '../src/state.mjs';
+import { loadState, saveState, putEntry, dropEntry, loadConfig } from '../src/state.mjs';
+import { entryFor } from '../src/engine/locate.mjs';
 import { tmpDir, writeTree } from './helpers.mjs';
 
 test('loadState returns an empty state when missing', (t) => {
@@ -17,8 +18,8 @@ test('saveState round-trips and entries are keyed by dest', (t) => {
   saveState(root, state);
   const loaded = loadState(root);
   assert.equal(loaded.entries.length, 1);
-  assert.equal(findEntry(loaded, 'a.md').hash, '2');
-  assert.equal(findEntry(loaded, 'b.md'), null);
+  assert.equal(entryFor(loaded, root, 'a.md', 'file').hash, '2');
+  assert.equal(entryFor(loaded, root, 'b.md', 'file'), null);
 });
 
 test('saving an empty state removes state.json and the empty .flowkit dir', (t) => {

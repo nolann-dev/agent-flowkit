@@ -65,10 +65,6 @@ export function saveState(root, state) {
   writeFileAtomic(file, `${JSON.stringify(state, null, 2)}\n`);
 }
 
-export function findEntry(state, dest) {
-  return state.entries.find((e) => e.dest === dest) ?? null;
-}
-
 export function putEntry(state, entry) {
   const i = state.entries.findIndex((e) => e.dest === entry.dest);
   if (i >= 0) state.entries[i] = entry;

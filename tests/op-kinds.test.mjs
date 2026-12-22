@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OP_KINDS } from '../src/engine/ops.mjs';
+import { OP_KINDS, ENTRY_KINDS } from '../src/engine/ops.mjs';
 import { classify } from '../src/engine/preflight.mjs';
 import { applyPlan } from '../src/engine/apply.mjs';
 import { removeManaged } from '../src/engine/remove.mjs';
@@ -9,6 +9,10 @@ import { tmpDir } from './helpers.mjs';
 
 test('OP_KINDS lists every planned op kind', () => {
   assert.deepEqual(OP_KINDS, ['install', 'file', 'block', 'line']);
+});
+
+test('ENTRY_KINDS lists every recorded state entry kind', () => {
+  assert.deepEqual(ENTRY_KINDS, ['link', 'copy', 'file', 'block', 'line']);
 });
 
 test('every kind dispatch refuses an unknown op kind', (t) => {
@@ -28,6 +32,7 @@ test('every kind dispatch refuses an unknown op kind', (t) => {
     }),
     expected,
   );
-  assert.throws(() => removeManaged(root, { kind, dest: 'x', hash: 'h' }), expected);
-  assert.throws(() => checkEntry(root, { kind, dest: 'x' }), expected);
+  const entryError = { name: 'Error', message: 'unknown entry kind: bogus' };
+  assert.throws(() => removeManaged(root, { kind, dest: 'x', hash: 'h' }), entryError);
+  assert.throws(() => checkEntry(root, { kind, dest: 'x' }), entryError);
 });

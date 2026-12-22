@@ -12,12 +12,16 @@ import { createPrompt } from './prompt.mjs';
 import { runWizard } from './wizard.mjs';
 import { cmdSync } from '../commands/sync.mjs';
 
+/** Install root for scope: home for global, the project directory otherwise. */
+function rootFor(ctx, scope) {
+  return scope === 'global' ? ctx.home : ctx.projectRoot;
+}
+
 /** Builders for the wizard's plan and missing-superpowers callbacks; cached per selection. */
 function initPlanner(ctx) {
   const cache = new Map();
-  const rootFor = (scope) => (scope === 'global' ? ctx.home : ctx.projectRoot);
   const compute = (config, scope) => {
-    const root = rootFor(scope);
+    const root = rootFor(ctx, scope);
     const overlays = (config.overlays ?? []).map((dir) => path.resolve(root, dir));
     const key = JSON.stringify({
       scope, targets: config.targets, select: config.select, overlays,
@@ -87,11 +91,10 @@ export async function cmdInit(values, ctx, log, logErr, io) {
   };
 
   const planner = initPlanner(ctx);
-  const rootFor = (scope) => (scope === 'global' ? ctx.home : ctx.projectRoot);
   const existingConfigFor = (scope) => {
     if (scope === ctx.scope) return ctx.config;
     try {
-      return loadConfig(rootFor(scope));
+      return loadConfig(rootFor(ctx, scope));
     } catch (error) {
       throw new FlowkitError(error.message);
     }
@@ -102,7 +105,7 @@ export async function cmdInit(values, ctx, log, logErr, io) {
     if (!repos.has(scope)) {
       const overlays = scope === ctx.scope
         ? ctx.overlays
-        : (existingConfigFor(scope).overlays ?? []).map((dir) => path.resolve(rootFor(scope), dir));
+        : (existingConfigFor(scope).overlays ?? []).map((dir) => path.resolve(rootFor(ctx, scope), dir));
       const repo = loadRepo(ctx.sourceRoot, { overlays });
       if (repo.issues.length > 0) {
         throw new FlowkitError(['validation failed:', ...repo.issues.map((issue) => `  ${formatIssue(issue)}`)].join('\n'));
@@ -125,7 +128,7 @@ export async function cmdInit(values, ctx, log, logErr, io) {
       detected,
       existingConfig: ctx.config,
       existingConfigFor,
-      state: (scope) => loadState(scope === 'global' ? ctx.home : ctx.projectRoot),
+      state: (scope) => loadState(rootFor(ctx, scope)),
       scope: ctx.scope,
       superpowersMissing: planner.superpowersMissing,
       planFor: planner.planFor,
@@ -139,7 +142,7 @@ export async function cmdInit(values, ctx, log, logErr, io) {
   }
 
   const scope = result.scope ?? ctx.scope;
-  const root = scope === 'global' ? ctx.home : ctx.projectRoot;
+  const root = rootFor(ctx, scope);
   const { config, summary } = result;
   const overlays = (config.overlays ?? []).map((dir) => path.resolve(root, dir));
   log(`summary: ${summary.add.length} item(s) to add, ${summary.remove.length} item(s) to remove`);

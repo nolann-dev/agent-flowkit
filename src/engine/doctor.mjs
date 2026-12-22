@@ -112,7 +112,8 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', 
         checks.push({ level: 'warn', code: 'not-selected', path: entry.dest, message: 'installed but no longer selected; run flowkit sync to remove' });
       }
     } catch (error) {
-      if (!(error instanceof FlowkitError)) throw error;
+      // Usage errors (unknown target or selection name) exit 2 instead of becoming a report error.
+      if (!(error instanceof FlowkitError) || error.exitCode === 2) throw error;
       checks.push({ level: 'error', code: 'plan', message: error.message });
     }
   }

@@ -31,15 +31,11 @@ export function realDest(root, dest, kind) {
 
 /**
  * The state entry for dest: the exact dest key first, then any entry whose real location
- * matches dest's real location. When kind is omitted, each candidate entry's own kind
- * decides whether its final component resolves.
+ * matches dest's real location (resolved for kind).
  */
 export function entryFor(state, root, dest, kind) {
   const exact = state.entries.find((e) => e.dest === dest);
   if (exact) return exact;
-  if (kind !== undefined) {
-    const target = realDest(root, dest, kind);
-    return state.entries.find((e) => realDest(root, e.dest, e.kind) === target) ?? null;
-  }
-  return state.entries.find((e) => realDest(root, e.dest, e.kind) === realDest(root, dest, e.kind)) ?? null;
+  const target = realDest(root, dest, kind);
+  return state.entries.find((e) => realDest(root, e.dest, e.kind) === target) ?? null;
 }
