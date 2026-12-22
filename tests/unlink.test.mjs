@@ -84,3 +84,20 @@ test('a copy-mode skill with a user-added empty directory is modified and unlink
   assert.equal(unlinked.find((r) => r.dest === '.agents/skills/demo-skill').outcome, 'modified');
   assert.equal(fs.existsSync(empty), true);
 });
+
+test('copy mode reproduces empty dirs and symlinks, stays unchanged, and unlinks byte-for-byte', (t) => {
+  const sourceRoot = makeRepo(t);
+  fs.mkdirSync(path.join(sourceRoot, 'skills/demo-skill/empty'));
+  if (SYMLINKS) fs.symlinkSync('references/guide.md', path.join(sourceRoot, 'skills/demo-skill/guide-link.md'));
+  const root = tmpDir(t);
+  const before = snapshot(root);
+  const options = { sourceRoot, root, scope: 'project', targets: ['dsh'], mode: 'copy' };
+  runSync(options);
+  const dest = path.join(root, '.agents/skills/demo-skill');
+  assert.equal(fs.statSync(path.join(dest, 'empty')).isDirectory(), true);
+  if (SYMLINKS) assert.equal(fs.readlinkSync(path.join(dest, 'guide-link.md')), 'references/guide.md');
+  const { results } = runSync(options);
+  assert.equal(results.find((r) => r.dest === '.agents/skills/demo-skill').status, 'unchanged');
+  runUnlink({ root });
+  assert.deepEqual(snapshot(root), before);
+});

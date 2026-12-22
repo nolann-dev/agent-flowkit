@@ -81,11 +81,16 @@ export function writeTarget(p) {
   return st?.isSymbolicLink() && fs.existsSync(p) ? fs.realpathSync(p) : p;
 }
 
+/** Copy a tree so that hashPath(dest) === hashPath(src): files, empty dirs, and symlinks (same link text). */
 export function copyDir(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
-  for (const rel of listFiles(src)) {
-    const to = path.join(dest, rel);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(path.join(src, rel), to);
+  for (const entry of treeEntries(src)) {
+    const to = path.join(dest, entry.rel);
+    if (entry.type === 'd') fs.mkdirSync(to, { recursive: true });
+    else {
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      if (entry.type === 'l') fs.symlinkSync(entry.link, to);
+      else fs.copyFileSync(path.join(src, entry.rel), to);
+    }
   }
 }
