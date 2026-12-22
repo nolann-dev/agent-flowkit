@@ -19,6 +19,12 @@ Requires Node.js 20 or newer.
 npx agent-flowkit init
 ```
 
+Until the package is published to npm, run it straight from GitHub:
+
+```sh
+npx github:nolann-dev/agent-flowkit init
+```
+
 `init` detects harnesses from existing directories, asks for scope, targets, and which skills, agents, and rules to install, offers to install missing superpowers, shows a summary, writes config, and runs `sync`.
 
 The non-interactive form uses `sync`:
@@ -71,7 +77,11 @@ A gate is a wait for an answer, not permission to follow an already approved pla
 
 `flowkit sync --targets all` installs every target that supports the chosen scope. `pilot-board` is project-scope only. For `cursor`, global scope installs skills only because Cursor user rules are settings-only; flowkit reports that as a manual step. A target with no native channel is installed with the CLI.
 
-Without the CLI, `npx skills add <owner>/agent-flowkit` installs the skills directly from the root `skills/` layout.
+Without the CLI:
+
+- **Agent Skills:** `npx skills add nolann-dev/agent-flowkit` installs the skills directly from the root `skills/` layout.
+- **Claude Code:** `/plugin marketplace add nolann-dev/agent-flowkit`, then `/plugin install agent-flowkit@agent-flowkit`.
+- **Gemini CLI:** `gemini extensions install https://github.com/nolann-dev/agent-flowkit`.
 
 ## Selective install
 

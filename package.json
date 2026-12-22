@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nolann-dev/agent-flowkit.git"
+  },
+  "homepage": "https://github.com/nolann-dev/agent-flowkit#readme",
+  "bugs": {
+    "url": "https://github.com/nolann-dev/agent-flowkit/issues"
+  },
   "type": "module",
   "bin": {
     "flowkit": "bin/flowkit.mjs"
