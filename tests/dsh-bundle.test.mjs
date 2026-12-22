@@ -79,7 +79,8 @@ test('cordis.patch.yml matches the bundle patch exactly', () => {
 test('npm pack includes the bundle, skills, agents, rules, and dist', { timeout: 60000 }, () => {
   const pkg = readJson('package.json');
   assert.equal('dependencies' in pkg, false);
-  const out = execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: ROOT, encoding: 'utf8' });
+  // npm is npm.cmd on Windows, which must be launched through the shell.
+  const out = execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: ROOT, encoding: 'utf8', shell: process.platform === 'win32' });
   const files = JSON.parse(out)[0].files.map((f) => f.path);
   assert.ok(files.includes('extensions/dsh/index.mjs'));
   assert.ok(files.includes('cordis.patch.yml'));
