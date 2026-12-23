@@ -1,7 +1,7 @@
 # Plugin distribution, rule hooks, and install docs — Design
 
 - **Date:** 2026-12-24
-- **Status:** Approach approved; this document awaits review.
+- **Status:** Approved, with a Vietnamese README added on request.
 - **Extends:** [2026-12-21-agent-flowkit-design.md](2026-12-21-agent-flowkit-design.md). It replaces that spec's "no runtime hooks" non-goal.
 
 ## 1. Goal
@@ -38,7 +38,7 @@ One repository root is the plugin for every harness. `skills/`, `agents/`, and `
 
 ### 3.1 Hook for Claude Code and Codex
 
-Both discover `hooks/hooks.json`, set `CLAUDE_PLUGIN_ROOT`, and add plain `SessionStart` stdout to the context. One file serves both:
+Both set `CLAUDE_PLUGIN_ROOT` and add plain `SessionStart` stdout to the context. One file, `hooks/session-start.json`, serves both:
 
 ```json
 {
@@ -56,6 +56,7 @@ Both discover `hooks/hooks.json`, set `CLAUDE_PLUGIN_ROOT`, and add plain `Sessi
 ```
 
 - It prints a generated file that `build --check` already guards. There is no script, network access, or Node requirement.
+- Each manifest names the file explicitly. The default `hooks/hooks.json` is avoided because other harnesses, such as Gemini CLI, also look there and do not set `CLAUDE_PLUGIN_ROOT`.
 - `resume` and `fork` are left out because the transcript already holds the rules. `compact` is included because compaction can drop them.
 - If the file is missing, `cat` fails, the session continues without rules, and the harness reports the hook failure.
 - Codex skips the hook until the user reviews it in `/hooks`. Docs state this, and never suggest bypassing trust.
@@ -71,9 +72,9 @@ trigger: always_on
 ---
 ```
 
-`loadRules` strips frontmatter before compiling, so `dist/rules/AGENTS.block.md` stays byte-identical. Validation requires `trigger: always_on` on canonical rules. Overlay rules may omit frontmatter.
+`loadRules` strips frontmatter before compiling, so `dist/rules/AGENTS.block.md` stays byte-identical. A content test requires `trigger: always_on` on canonical rules. Overlay rules may omit frontmatter; an invalid trigger is an error.
 
-Antigravity does not read `hooks/hooks.json`, so rules load once.
+Antigravity does not read the Claude and Codex hook file, so rules load once.
 
 ### 3.3 DSH
 
@@ -93,7 +94,7 @@ flowkit sync --targets codex --skills none --rules none
 
 - **Antigravity:** new `.antigravity-plugin/plugin.json` with the native schema, display name, logo, and up to three suggested prompts. It takes precedence over root `plugin.json`.
 - **Claude Code:** add `author`, `homepage`, `repository`, and `keywords`, plus a marketplace `description`.
-- **Codex:** root `plugin.json` gains shared metadata and `extensions.com.openai.interface`. The marketplace source becomes `{ "source": "url", "url": "./" }`, the root-plugin form superpowers uses.
+- **Codex:** root `plugin.json` gains shared metadata and `extensions.com.openai.interface`. The marketplace entry stays as it is: Codex 0.180.0 installs it.
 - **DSH:** export `./icon` and `./locale/*.json`, with `en` and `vi` locale files.
 - **Icon:** one original `assets/icon.svg`.
 - **CLI entry:** move `bin/flowkit.mjs` to `cli/flowkit.mjs`. claude.ai refuses plugins with a `bin/` directory, and Claude Code puts it on `PATH`. The `flowkit` command name does not change.
@@ -103,7 +104,7 @@ flowkit sync --targets codex --skills none --rules none
 
 ## 5. Documentation
 
-Docs are in English, like the rest of the repository.
+Docs are in English. The one exception is `README.vi.md`, a Vietnamese README.
 
 ### 5.1 `INSTALL.md` — written for an agent
 
@@ -135,7 +136,8 @@ What each rule file asks for and why, how rules load in each harness, how to con
 
 ### 5.4 Entry points
 
-- **`README.md`:** opens with a copyable prompt, "Install https://github.com/nolann-dev/agent-flowkit by following its INSTALL.md", then a four-row command table and links to the three docs.
+- **`README.md`:** opens with an "Install with a prompt" section holding copyable prompts to install, update, and uninstall. A four-row command table and links to the three docs follow.
+- **`README.vi.md`:** a Vietnamese README with the same prompts, commands, workflow table, and links. Each README links to the other.
 - **`AGENTS.md`:** a short new root file. It sends install requests to `INSTALL.md` and contributors to `CONTRIBUTING.md`.
 - **`docs/harnesses/antigravity.md`:** new. The other harness docs gain the hook and plugin details.
 
@@ -177,7 +179,8 @@ Tested on 2026-12-24 in temporary copies:
 
 - Claude Code 2.1.340 installed the current plugin from a local clone. With the changes above, strict validation passed and the hook put the rules into the session log.
 - `agy` 1.5.27 reported all three current rules as never applying. With the changes above, validation passed with 3 rules and two expected multi-tool warnings.
-- Codex and DSH installs are untested. The Codex design follows its published [plugin](https://developers.openai.com/plugins/build/plugins.md) and [hook](https://learn.chatgpt.com/docs/hooks.md) docs.
+- Codex 0.180.0 installed the plugin, listed 7 skills, and found the hook as untrusted, as its [plugin](https://developers.openai.com/plugins/build/plugins.md) and [hook](https://learn.chatgpt.com/docs/hooks.md) docs describe.
+- DSH 0.3.0-rc.2 installed the bundle into a temporary profile. Loading it in a session is untested.
 
 ## 9. Trade-off
 
