@@ -38,8 +38,8 @@ None. Flowkit always writes the project-relative paths above.
 ## Verify
 
 ```sh
-npx agent-flowkit doctor
-npx agent-flowkit sync --targets pilot-board --dry-run
+npx github:nolann-dev/agent-flowkit doctor
+npx github:nolann-dev/agent-flowkit sync --targets pilot-board --dry-run
 ```
 
 Expected: `doctor: ok`, and `sync --dry-run` lists `shared` or `unchanged` for already-installed shared entries. `unlink` removes only flowkit-managed entries.

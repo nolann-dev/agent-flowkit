@@ -1,25 +1,73 @@
 # agent-flowkit
 
-`agent-flowkit` is an open-source toolkit of agent **skills**, **subagents**, and **rules** that helps an AI coding agent pick the right workflow for a task and follow it. It installs into DeepSeek Harness (DSH), the `dsh-pilot-board` bundle, Claude Code, Codex, Cursor, Gemini CLI, OpenCode, and other harnesses that read Agent Skills or `AGENTS.md`.
+English | [Tiếng Việt](README.vi.md)
 
-The toolkit is built on top of [obra/superpowers](https://github.com/obra/superpowers.git). Superpowers is a peer dependency pinned at `v7.1.0`, not vendored. Flowkit declares the peer skills it uses in `flowkit.manifest.json`, installs them only when asked with `--with-deps`, and reports them when they are missing. Circles include an inline fallback for a missing superpowers skill, and the run is marked degraded instead of pretending the skill ran.
+**The right workflow for every coding task.** Flowkit gives your coding agent a set of skills, subagents, and rules. It plans features before coding, reproduces bugs before fixing them, and asks before anything irreversible.
 
-The repository has two layers:
+It installs as a plugin in Claude Code, Codex, Antigravity, and DeepSeek Harness (DSH). A CLI covers Cursor, Gemini CLI, OpenCode, and dsh-pilot-board.
 
-- Canonical assets at the repo root: `skills/`, `agents/`, and `rules/`.
-- A zero-runtime-dependency Node CLI (`agent-flowkit`) that validates assets and links or copies them into each harness's expected paths.
+**Start here: [How flowkit works](docs/WORKFLOW.md)** · [Install guide](INSTALL.md) · [Rules](docs/RULES.md)
 
-Thin native manifests and a DSH bundle make the same assets available through normal plugin channels without the CLI. The CLI and tests use only Node 20+ built-in modules.
+## Install with a prompt
 
-## Quick start
+Paste this into your agent. It finds the right steps for its harness, asks for your approval, installs, and checks the result.
 
-Requires Node.js 20 or newer.
-
-```sh
-npx agent-flowkit init
+```text
+Install https://github.com/nolann-dev/agent-flowkit by following its INSTALL.md.
 ```
 
-Until the package is published to npm, run it straight from GitHub:
+To update or remove it later:
+
+```text
+Update agent-flowkit by following https://github.com/nolann-dev/agent-flowkit/blob/main/INSTALL.md.
+```
+
+```text
+Uninstall agent-flowkit by following https://github.com/nolann-dev/agent-flowkit/blob/main/INSTALL.md.
+```
+
+Start a new session afterwards. In Codex, also open `/hooks` and trust the flowkit hook; the rules do not load until you do.
+
+## Install with commands
+
+Claude Code:
+
+```sh
+claude plugin marketplace add nolann-dev/agent-flowkit
+claude plugin install agent-flowkit@agent-flowkit
+```
+
+Codex:
+
+```sh
+codex plugin marketplace add nolann-dev/agent-flowkit
+codex plugin add agent-flowkit@agent-flowkit
+```
+
+Antigravity:
+
+```sh
+agy plugin install https://github.com/nolann-dev/agent-flowkit
+```
+
+DSH, with your profile name such as `web` or `tui`:
+
+```sh
+dsh plugin --profile <profile> add github:nolann-dev/agent-flowkit
+```
+
+| | Skills | Subagents | Rules |
+| --- | --- | --- | --- |
+| Claude Code | Yes | Yes | Session hook |
+| Codex | Yes | [One extra command](INSTALL.md#codex) | Session hook, after you trust it |
+| Antigravity | Yes | Yes | Native |
+| DSH | Yes | No; DSH uses presets | System prompt |
+
+Flowkit builds on [obra/superpowers](https://github.com/obra/superpowers), a separate install. Without it, workflows still run in a reduced form and say so. The install guide covers it.
+
+## Install with the CLI
+
+Use the CLI for other harnesses, for choosing individual skills or rules, or for team overlays. It requires Node.js 20 or newer. Do not combine it with the plugin in the same harness, or the rules load twice.
 
 ```sh
 npx github:nolann-dev/agent-flowkit init
@@ -30,18 +78,22 @@ npx github:nolann-dev/agent-flowkit init
 The non-interactive form uses `sync`:
 
 ```sh
-flowkit sync --targets dsh,claude --skills -flow-release --agents none
+npx github:nolann-dev/agent-flowkit sync --targets dsh,claude --skills -flow-release --agents none
 ```
+
+The rest of this page writes `flowkit` for `npx github:nolann-dev/agent-flowkit`.
 
 With no saved `select`, that installs every skill except `flow-release`, no agents, and all rules for the DSH and Claude Code targets in the current project. `--skills`, `--agents`, and `--rules` each accept `all`, `none`, an include list (`a,b`), or an exclusion list prefixed with `-` (`-a,-b`). Flags override the saved selection for that run, and a successful `sync` records the effective targets and selection so `doctor` can check them later and the next plain `sync` reuses the targets. Without an interactive terminal, `init` exits with code 2 and prints the equivalent `sync` command.
 
 ## How it works
 
-At the start of a task, the `using-flowkit` router classifies the request by intent, size, risk, and existing acceptance criteria, announces the chosen circle and why, then loads it. A circle named by the user always wins over classification. Every circle can also be invoked directly, including without the router. DSH and Claude Code expose skills as slash commands, so `/flow-feature <request>` is the explicit form.
+At the start of a task, the `using-flowkit` router classifies the request by intent, size, risk, and existing acceptance criteria, announces the chosen circle and why, then loads it. A circle named by the user always wins over classification. Every circle can also be invoked directly, including without the router. DSH and Antigravity expose skills as slash commands, so `/flow-feature <request>` is the explicit form. Claude Code adds the plugin name: `/agent-flowkit:flow-feature <request>`.
 
 When work changes shape, cycles escalate explicitly. For example, `flow-quick` stops and proposes `flow-feature` when more than 3 files, a public API or data-schema change, a migration, or unclear acceptance criteria appear. `flow-release` stops if preflight fails or an irreversible step lacks approval.
 
 ## Workflow circles
+
+See [How flowkit works](docs/WORKFLOW.md) for a friendlier guide with examples.
 
 | Circle | What it does | Human input |
 | --- | --- | --- |
@@ -63,7 +115,7 @@ Feature work has two planned human touchpoints and one exception gate. Every cir
 
 A gate is a wait for an answer, not permission to follow an already approved plan. On `dsh-pilot-board`, the board's phases and gates are authoritative: Gate 1 is the pilot's asking phase and `awaiting_approval`; `awaiting_review` is Gate 2.
 
-## Install per harness
+## CLI targets
 
 | Target | CLI | Native channel |
 | --- | --- | --- |
@@ -72,15 +124,15 @@ A gate is a wait for an answer, not permission to follow an already approved pla
 | [claude](docs/harnesses/claude-code.md) | `flowkit sync --targets claude` | Claude Code `/plugin` marketplace (`.claude-plugin/marketplace.json`) |
 | [codex](docs/harnesses/codex.md) | `flowkit sync --targets codex` | Codex marketplace (`.agents/plugins/marketplace.json`, root `plugin.json`) |
 | [cursor](docs/harnesses/cursor.md) | `flowkit sync --targets cursor` | — |
+| [antigravity](docs/harnesses/antigravity.md) | — | Antigravity plugin (`.antigravity-plugin/plugin.json`) |
 | [gemini](docs/harnesses/gemini.md) | `flowkit sync --targets gemini` | Gemini CLI extension (`gemini extensions install`, `gemini-extension.json`) |
 | [opencode](docs/harnesses/opencode.md) | `flowkit sync --targets opencode` | — |
 
 `flowkit sync --targets all` installs every target that supports the chosen scope. `pilot-board` is project-scope only. For `cursor`, global scope installs skills only because Cursor user rules are settings-only; flowkit reports that as a manual step. A target with no native channel is installed with the CLI.
 
-Without the CLI:
+Two more channels work without the CLI:
 
 - **Agent Skills:** `npx skills add nolann-dev/agent-flowkit` installs the skills directly from the root `skills/` layout.
-- **Claude Code:** `/plugin marketplace add nolann-dev/agent-flowkit`, then `/plugin install agent-flowkit@agent-flowkit`.
 - **Gemini CLI:** `gemini extensions install https://github.com/nolann-dev/agent-flowkit`.
 
 ## Selective install
@@ -134,11 +186,11 @@ Each overlay has the canonical layout (`skills/`, `agents/`, `rules/`, all optio
 - `init` offers the same install explicitly.
 - Missing peers never block installation. Circles fall back inline and state the limitation.
 
-## Verify and uninstall
+## Verify and uninstall CLI installs
 
 ```sh
-npx agent-flowkit doctor
-npx agent-flowkit unlink
+flowkit doctor
+flowkit unlink
 ```
 
 `doctor` verifies canonical assets, every managed link and copy, instruction blocks, the superpowers skills required by the selected skills, and environment overrides that move a harness user root. It exits non-zero on errors. `--json` prints a tooling-friendly report; `--no-deps` skips the superpowers dependency check.
@@ -156,7 +208,8 @@ npx agent-flowkit unlink
 
 - No telemetry.
 - Zero runtime npm dependencies; Node 20+ built-ins only.
-- The installed CLI makes no network access except the explicit `--with-deps` path, which runs `git clone` against `https://github.com/obra/superpowers.git` at the pinned tag. Default `sync` and `doctor` are offline. Fetching the package itself through `npx agent-flowkit` is normal npm behavior.
+- The installed CLI makes no network access except the explicit `--with-deps` path, which runs `git clone` against `https://github.com/obra/superpowers.git` at the pinned tag. Default `sync` and `doctor` are offline. Fetching the package itself through `npx` is normal npm behavior.
+- The Claude Code and Codex plugins include one local `SessionStart` hook. It prints the compiled rules file from the plugin and does nothing else. See [Rules](docs/RULES.md#how-they-load).
 - Flowkit never executes scripts found in skills, agents, rules, or a superpowers checkout.
 
 ## License

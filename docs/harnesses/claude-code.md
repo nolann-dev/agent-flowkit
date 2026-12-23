@@ -17,7 +17,7 @@ Project and global.
 
 ## Native install
 
-Claude Code's `/plugin` marketplace can install the root assets: `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` point at the repository root, where `skills/` and `agents/` are discovered by default. This path delivers skills and agents. Run the CLI to wire rules into `CLAUDE.md` and for global scope.
+Claude Code's `/plugin` marketplace can install the root assets: `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` point at the repository root, where `skills/` and `agents/` are discovered by default. This path delivers skills, agents, and rules. The rules come from the `SessionStart` hook in `hooks/session-start.json`. See [INSTALL.md](../../INSTALL.md#claude-code). Use the plugin or the CLI, not both.
 
 ## Manual steps
 
@@ -41,8 +41,8 @@ None documented. Flowkit writes `~/.claude/skills`, `~/.claude/agents`, and `~/.
 ## Verify
 
 ```sh
-npx agent-flowkit doctor
-npx agent-flowkit sync --targets claude --dry-run
+npx github:nolann-dev/agent-flowkit doctor
+npx github:nolann-dev/agent-flowkit sync --targets claude --dry-run
 ```
 
 Confirm `CLAUDE.md` has the managed import or block, `.claude/agents/*.md` exists, and `doctor` reports `doctor: ok`. Use `doctor --no-deps` to skip the superpowers check.

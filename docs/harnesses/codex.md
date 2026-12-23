@@ -17,11 +17,13 @@ Project and global.
 
 ## Native install
 
-Codex's marketplace can install the root assets: `plugin.json` uses the Agent Plugins schema and `.agents/plugins/marketplace.json` lists the local `./` source. The root `skills/` directory is auto-discovered. Run the CLI to install agent files and rules and for global scope.
+Codex's marketplace can install the root assets: `plugin.json` uses the Agent Plugins schema and `.agents/plugins/marketplace.json` lists the local `./` source. This path delivers skills and rules. The rules come from the `SessionStart` hook in `hooks/session-start.json`. See [INSTALL.md](../../INSTALL.md#codex).
+
+Plugins do not carry agent files. Add them with `flowkit sync --scope global --targets codex --skills none --rules none`.
 
 ## Manual steps
 
-None.
+- [ ] Plugin only: open `/hooks` and trust the flowkit hook. Codex skips it until then, and again after an update changes it.
 
 ## Environment overrides
 
@@ -37,8 +39,8 @@ None.
 ## Verify
 
 ```sh
-npx agent-flowkit doctor
-npx agent-flowkit sync --targets codex --dry-run
+npx github:nolann-dev/agent-flowkit doctor
+npx github:nolann-dev/agent-flowkit sync --targets codex --dry-run
 ```
 
 Confirm `.codex/agents/*.toml` exists, `AGENTS.md` or `.codex/AGENTS.md` contains the managed block, and `doctor` reports `doctor: ok`. Use `doctor --no-deps` to skip the superpowers check.

@@ -36,8 +36,8 @@ None documented. Flowkit writes `~/.gemini/agents` and `~/.gemini/GEMINI.md` for
 ## Verify
 
 ```sh
-npx agent-flowkit doctor
-npx agent-flowkit sync --targets gemini --dry-run
+npx github:nolann-dev/agent-flowkit doctor
+npx github:nolann-dev/agent-flowkit sync --targets gemini --dry-run
 ```
 
 Confirm `.gemini/agents/*.md` exists, `GEMINI.md` or `.gemini/GEMINI.md` contains the managed block, and `doctor` reports `doctor: ok`. Use `doctor --no-deps` to skip the superpowers check.

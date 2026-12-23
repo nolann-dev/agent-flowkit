@@ -5,7 +5,7 @@ Run this in a throwaway git repository with a clean Claude Code session. Use a t
 ## 1. Install
 
 - [ ] `mkdir flowkit-smoke && cd flowkit-smoke && git init`
-- [ ] `npx agent-flowkit sync --targets claude --with-deps`
+- [ ] `npx github:nolann-dev/agent-flowkit sync --targets claude --with-deps`
 - [ ] Confirm `.claude/skills/using-flowkit/SKILL.md`, `.claude/agents/implementer.md`, and `CLAUDE.md` exist.
 - [ ] Confirm `CLAUDE.md` contains `@AGENTS.md`.
 
@@ -21,7 +21,7 @@ Run this in a throwaway git repository with a clean Claude Code session. Use a t
 
 ## 4. Doctor
 
-- [ ] Run `npx agent-flowkit doctor`.
+- [ ] Run `npx github:nolann-dev/agent-flowkit doctor`.
 - [ ] Expect `doctor: ok`, no broken links, and no modified managed files.
 
 ## 5. Gated feature flow
@@ -33,5 +33,5 @@ Run this in a throwaway git repository with a clean Claude Code session. Use a t
 
 ## 6. Unlink
 
-- [ ] Run `npx agent-flowkit unlink`.
+- [ ] Run `npx github:nolann-dev/agent-flowkit unlink`.
 - [ ] Run `git status --porcelain`; expect empty output.

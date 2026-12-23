@@ -9,7 +9,7 @@ Requires Node.js 20 or newer. There are no runtime npm dependencies and the test
 ## Tests
 
 - `npm test` runs the `node:test` suites.
-- `npm run check` runs the full verification: the tests, `flowkit build --check`, and the npm pack smoke check.
+- `npm run check` runs the full verification: the tests, `flowkit build --check`, the manifest check, and the npm pack smoke check.
 
 Run `npm run check` before opening a pull request.
 
@@ -23,7 +23,7 @@ The asset inventory is data, not code: adding, replacing, or removing a skill, a
    - a rule is `rules/<name>.md`.
 2. Add or edit its entry in `flowkit.manifest.json`, including `uses` dependencies.
 3. Run `node cli/flowkit.mjs build` to validate assets and regenerate `dist/`, then run `npm test`.
-4. Mention a new skill in README (the docs test requires every skill to be listed).
+4. Mention a new skill in README and explain it in `docs/WORKFLOW.md`; explain a new rule in `docs/RULES.md`. The docs tests require both.
 
 Manifest rules:
 
@@ -66,6 +66,7 @@ Rules are listed by filename in the manifest's `rules` array.
 
 ### Rules
 
+- Each canonical rule starts with `trigger: always_on` frontmatter. Antigravity ignores rules without it; the compiler removes it from the shared block.
 - Each rule file is non-empty Markdown with a `##` heading and no unresolved template tokens.
 - Rule files compile in filename order into one block enclosed by `<!-- flowkit:start -->` and `<!-- flowkit:end -->`. A rule file must not contain those markers itself.
 - The compiled block is at most 8 KB (8192 bytes). Rule content covers routing triggers, verification-first behavior, and delegation etiquette, not project-specific advice.
@@ -131,6 +132,18 @@ An adapter is one module in `src/adapters/`. Follow the existing modules, such a
 4. Only add paths verified against the harness's current documentation. A target with no verified write path reports a manual step instead of guessing.
 
 Adapters do not know about selection: selection is applied before any adapter plans.
+
+## Native plugin manifests
+
+`package.json` owns the version, description, author, links, license, and keywords. After changing any of them, run `node scripts/sync-manifests.mjs` to update every manifest. Edit harness-specific fields in the manifest itself.
+
+Before a release:
+
+1. Bump the version. Installed plugins may not update while it stays the same.
+2. Run `claude plugin validate . --strict` and `agy plugin validate .`. Antigravity warns that root `plugin.json` and `AGENTS.md` are ignored; that is expected.
+3. Install the commit in each plugin harness using a throwaway home, and compare with the Verify sections in `INSTALL.md`.
+
+Keep `hooks/session-start.json` limited to printing the rules file. Do not add `hooks/hooks.json` or a root `bin/`: other harnesses auto-load the first, and claude.ai refuses the second.
 
 ## Commit style
 

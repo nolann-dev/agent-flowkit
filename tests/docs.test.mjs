@@ -75,3 +75,81 @@ test('each harness doc contains every path its adapter writes', (t) => {
     }
   }
 });
+
+const PLUGIN_HARNESSES = ['Claude Code', 'Codex', 'Antigravity', 'DSH'];
+const REPO_URL = 'https://github.com/nolann-dev/agent-flowkit';
+const LINKED_DOCS = ['README.md', 'README.vi.md', 'INSTALL.md', 'AGENTS.md', 'docs/WORKFLOW.md', 'docs/RULES.md', 'docs/harnesses/antigravity.md'];
+
+/** Text of the section whose heading matches, up to the next heading of the same or higher level. */
+function section(text, heading) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^#+ /.test(line) && heading.test(line));
+  assert.ok(start >= 0, `missing heading ${heading}`);
+  const level = /^#+/.exec(lines[start])[0].length;
+  const length = lines.slice(start + 1).findIndex((line) => /^#+ /.test(line) && /^#+/.exec(line)[0].length <= level);
+  return lines.slice(start, length < 0 ? undefined : start + 1 + length).join('\n');
+}
+
+test('INSTALL.md covers install, verify, update, and uninstall for every plugin harness', () => {
+  const install = read('INSTALL.md');
+  for (const harness of PLUGIN_HARNESSES) {
+    const text = section(install, new RegExp(`^## ${harness}`));
+    for (const step of ['Install', 'Verify', 'Update', 'Uninstall']) {
+      assert.match(text, new RegExp(`^### ${step}$`, 'm'), `${harness}: ${step}`);
+    }
+    assert.match(text, /nolann-dev\/agent-flowkit/, harness);
+  }
+});
+
+test('INSTALL.md asks for approval and never bypasses Codex hook trust', () => {
+  const install = read('INSTALL.md');
+  assert.match(install, /approval/i);
+  assert.match(section(install, /^## Codex/), /\/hooks/);
+  assert.doesNotMatch(install, /bypass-hook-trust/);
+});
+
+test('WORKFLOW.md explains every circle and links its skill', () => {
+  const workflow = read('docs/WORKFLOW.md');
+  const { skills } = JSON.parse(read('flowkit.manifest.json'));
+  assert.match(workflow, /^```mermaid$/m);
+  for (const [name, { router }] of Object.entries(skills)) {
+    assert.ok(workflow.includes(`../skills/${name}/SKILL.md`), `${name}: missing link`);
+    if (router) continue;
+    const text = section(workflow, new RegExp(`^### .*\`${name}\``));
+    for (const label of ['Use it when', 'Steps', 'You decide', 'You get', 'Try']) {
+      assert.ok(text.includes(`**${label}`), `${name}: missing ${label}`);
+    }
+  }
+});
+
+test('RULES.md covers every rule file and plugin harness', () => {
+  const rules = read('docs/RULES.md');
+  for (const name of JSON.parse(read('flowkit.manifest.json')).rules) {
+    assert.ok(rules.includes(`../rules/${name}`), name);
+  }
+  for (const harness of PLUGIN_HARNESSES) assert.ok(rules.includes(harness), harness);
+});
+
+test('both READMEs offer the same install prompts and commands', () => {
+  const blocks = (rel) => read(rel).match(/^```(?:text|sh)\n[\s\S]*?^```$/gm) ?? [];
+  const prompt = `Install ${REPO_URL} by following its INSTALL.md.`;
+  for (const rel of ['README.md', 'README.vi.md']) assert.ok(read(rel).includes(prompt), rel);
+  assert.ok(read('README.md').includes('(README.vi.md)'));
+  assert.ok(read('README.vi.md').includes('(README.md)'));
+  const english = blocks('README.md');
+  for (const block of blocks('README.vi.md')) assert.ok(english.includes(block), `not in README.md:\n${block}`);
+});
+
+test('local links in user docs resolve', () => {
+  const slug = (heading) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');
+  for (const rel of LINKED_DOCS) {
+    for (const [, target] of read(rel).matchAll(/\]\((?!https?:|mailto:)([^)\s]+)\)/g)) {
+      const [file, anchor] = target.split('#');
+      const linked = file ? path.join(path.dirname(rel), file) : rel;
+      assert.ok(fs.existsSync(path.join(ROOT, linked)), `${rel}: broken link ${target}`);
+      if (!anchor) continue;
+      const slugs = [...read(linked).matchAll(/^#+ (.+)$/gm)].map(([, heading]) => slug(heading));
+      assert.ok(slugs.includes(anchor), `${rel}: broken anchor ${target}`);
+    }
+  }
+});

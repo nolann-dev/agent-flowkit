@@ -38,8 +38,8 @@ None.
 ## Verify
 
 ```sh
-npx agent-flowkit doctor
-npx agent-flowkit sync --targets cursor --dry-run
+npx github:nolann-dev/agent-flowkit doctor
+npx github:nolann-dev/agent-flowkit sync --targets cursor --dry-run
 ```
 
 In global scope, expect a note about Cursor user rules being settings-only. `doctor` reports `doctor: ok` when the managed skills are present. Use `doctor --no-deps` to skip the superpowers check.

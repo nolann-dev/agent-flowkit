@@ -5,7 +5,7 @@ Run this in a throwaway git repository with a clean Cursor workspace. Use a thro
 ## 1. Install
 
 - [ ] `mkdir flowkit-smoke && cd flowkit-smoke && git init`
-- [ ] `npx agent-flowkit sync --targets cursor --with-deps`
+- [ ] `npx github:nolann-dev/agent-flowkit sync --targets cursor --with-deps`
 - [ ] Confirm `.agents/skills/using-flowkit/SKILL.md` and `AGENTS.md` exist.
 
 ## 2. Skills and agents
@@ -20,10 +20,10 @@ Run this in a throwaway git repository with a clean Cursor workspace. Use a thro
 
 ## 4. Doctor
 
-- [ ] Run `npx agent-flowkit doctor`.
+- [ ] Run `npx github:nolann-dev/agent-flowkit doctor`.
 - [ ] Expect `doctor: ok`, no broken links, and no modified managed files.
 
 ## 5. Unlink
 
-- [ ] Run `npx agent-flowkit unlink`.
+- [ ] Run `npx github:nolann-dev/agent-flowkit unlink`.
 - [ ] Run `git status --porcelain`; expect empty output.
