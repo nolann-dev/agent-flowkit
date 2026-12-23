@@ -87,7 +87,7 @@ With no saved `select`, that installs every skill except `flow-release`, no agen
 
 ## How it works
 
-At the start of a task, the `using-flowkit` router classifies the request by intent, size, risk, and existing acceptance criteria, announces the chosen circle and why, then loads it. A circle named by the user always wins over classification. Every circle can also be invoked directly, including without the router. DSH and Antigravity expose skills as slash commands, so `/flow-feature <request>` is the explicit form. Claude Code adds the plugin name: `/agent-flowkit:flow-feature <request>`.
+At the start of a task, the `using-flowkit` router classifies the request by intent, size, risk, and existing acceptance criteria, announces the chosen circle and why, then loads it. A circle named by the user always wins over classification. Every circle can also be invoked directly, including without the router. DSH, Antigravity, and Claude Code expose skills as slash commands, so `/flow-feature <request>` is the explicit form. With the Claude Code plugin, add its name: `/agent-flowkit:flow-feature <request>`.
 
 When work changes shape, cycles escalate explicitly. For example, `flow-quick` stops and proposes `flow-feature` when more than 3 files, a public API or data-schema change, a migration, or unclear acceptance criteria appear. `flow-release` stops if preflight fails or an irreversible step lacks approval.
 
@@ -202,7 +202,7 @@ flowkit unlink
 - **Never overwrites unmanaged files.** `sync` builds a complete plan and checks conflicts before writing. If a destination exists and is not flowkit-managed, it aborts with the exact path and leaves the system unchanged.
 - **Preserves user edits.** If a managed item was modified, `sync` reports it and does not overwrite it. There is no `--force` in v1.
 - **Byte-for-byte unlink.** State records every created link, copied or generated file, rule block, import line, and created file. Tests verify that `unlink` restores a fixture's original state byte-for-byte and that rule patching preserves bytes outside the managed markers.
-- **Scoped ownership.** State lives in `.flowkit/state.json` per scope. Symlink mode is the default; `--copy` copies files instead and works on Windows and filesystems without symlink permission. `doctor` reports broken links and modified copies with exact paths.
+- **Scoped ownership.** State lives in `.flowkit/state.json` per scope. Symlink mode is the default, except when run through `npx`, which copies because its cache is temporary; `--copy` always copies files and works on Windows and filesystems without symlink permission. `doctor` reports broken links and modified copies with exact paths.
 
 ## Privacy and network policy
 

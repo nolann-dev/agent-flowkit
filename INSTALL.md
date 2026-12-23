@@ -6,7 +6,8 @@ This guide is written for a coding agent whose user asked it to install, update,
 
 1. **Identify the harness you are running in.** Follow only that section: [Claude Code](#claude-code), [Codex](#codex), [Antigravity](#antigravity), [DSH](#dsh-deepseek-harness), or [another harness](#other-harnesses). If you cannot tell, ask.
 2. **Get approval.** Tell the user what will change:
-   - 7 workflow skills, plus 7 subagents in Claude Code and Antigravity;
+   - 7 workflow skills;
+   - 7 subagents in Claude Code and Antigravity. In Codex they are an optional extra step that writes to `~/.codex/agents`; ask about it separately;
    - the flowkit rules, loaded into every new session;
    - in Claude Code and Codex, one `SessionStart` hook that prints the rules file from the plugin. It does nothing else.
 3. **Install** with the commands in that section. Do not edit config files by hand or install for other harnesses.

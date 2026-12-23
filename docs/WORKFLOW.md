@@ -36,7 +36,7 @@ Each workflow is called a **circle**. The [`using-flowkit`](../skills/using-flow
 | Better code, same behavior | [`flow-refactor`](#improve-existing-code-flow-refactor) | Before the first edit, if it spans files |
 | Release, deploy, or incident | [`flow-release`](#ship-or-operate-flow-release) | Before every irreversible step |
 
-To choose yourself, name the circle: "Use `flow-quick` to rename this label." Your choice always wins. In Claude Code the command form is `/agent-flowkit:flow-quick`; in DSH and Antigravity it is `/flow-quick`.
+To choose yourself, name the circle: "Use `flow-quick` to rename this label." Your choice always wins. You can also type `/flow-quick`, or `/agent-flowkit:flow-quick` with the Claude Code plugin. In Codex, name the circle in your message.
 
 ## The circles
 

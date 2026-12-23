@@ -19,7 +19,7 @@ Project and global.
 
 Codex's marketplace can install the root assets: `plugin.json` uses the Agent Plugins schema and `.agents/plugins/marketplace.json` lists the local `./` source. This path delivers skills and rules. The rules come from the `SessionStart` hook in `hooks/session-start.json`. See [INSTALL.md](../../INSTALL.md#codex).
 
-Plugins do not carry agent files. Add them with `flowkit sync --scope global --targets codex --skills none --rules none`.
+Plugins do not carry agent files. The CLI can add them; follow [INSTALL.md](../../INSTALL.md#codex), because the command replaces an existing global CLI install.
 
 ## Manual steps
 

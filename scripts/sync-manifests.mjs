@@ -9,13 +9,23 @@ const all = (manifest, shared) => ({ ...manifest, ...shared });
 const MANIFESTS = {
   '.antigravity-plugin/plugin.json': all,
   '.claude-plugin/plugin.json': all,
-  '.claude-plugin/marketplace.json': (manifest, { description }) => ({
+  '.claude-plugin/marketplace.json': (manifest, { author, description }) => ({
     ...manifest,
+    owner: { ...manifest.owner, name: author.name },
     description,
     plugins: manifest.plugins.map((plugin) => ({ ...plugin, description })),
   }),
   'gemini-extension.json': (manifest, shared) => ({ ...manifest, ...pick(shared, ['version', 'description']) }),
-  'plugin.json': all,
+  'plugin.json': (manifest, shared) => {
+    const { 'com.openai': openai, ...others } = manifest.extensions;
+    return {
+      ...all(manifest, shared),
+      extensions: {
+        ...others,
+        'com.openai': { ...openai, interface: { ...openai.interface, developerName: shared.author.name } },
+      },
+    };
+  },
 };
 
 /**

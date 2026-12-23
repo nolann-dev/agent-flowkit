@@ -39,15 +39,27 @@ test('unreadable records and other targets count as not installed', (t) => {
   assert.equal(nativePluginInstalled('dsh', { home, root: home }), false);
 });
 
-function duplicateWarnings(t, { targets, select = {}, records }) {
+test('detects plugins under harness home overrides', (t) => {
+  const home = tmpDir(t);
+  const moved = tmpDir(t);
+  writeTree(moved, {
+    'plugins/installed_plugins.json': JSON.stringify({ plugins: { 'agent-flowkit@agent-flowkit': [{ scope: 'user' }] } }),
+    'plugins/cache/agent-flowkit/agent-flowkit/0.1.0/plugin.json': '{}',
+  });
+  assert.equal(nativePluginInstalled('codex', { home, root: home, env: { CODEX_HOME: moved } }), true);
+  assert.equal(nativePluginInstalled('claude', { home, root: home, env: { CLAUDE_CONFIG_DIR: moved } }), true);
+});
+
+function duplicateWarnings(t, { targets, synced = targets, select = {}, records, files = {} }) {
   const sourceRoot = makeRepo(t);
   const root = tmpDir(t);
   const home = makeHome(t);
   writeTree(home, records);
   const options = { sourceRoot, root, scope: 'project', targets, select, mode: 'copy' };
-  runSync(options);
+  writeTree(root, files);
+  runSync({ ...options, targets: synced });
   const report = runDoctor({ ...options, home, noDeps: true });
-  assert.equal(report.ok, true, JSON.stringify(report.checks));
+  if (synced === targets) assert.equal(report.ok, true, JSON.stringify(report.checks));
   return report.checks.filter((check) => check.code === 'duplicate-rules').map((check) => check.level);
 }
 
@@ -59,4 +71,12 @@ test('doctor warns once per target whose rules load from both plugin and CLI', (
 test('doctor stays quiet without CLI rules or without the plugin', (t) => {
   assert.deepEqual(duplicateWarnings(t, { targets: ['codex'], select: { rules: false }, records: CODEX_CACHE }), []);
   assert.deepEqual(duplicateWarnings(t, { targets: ['codex'], records: {} }), []);
+});
+
+test('doctor judges Claude by whether CLAUDE.md loads the managed block', (t) => {
+  const records = claudeRecord({ scope: 'user' });
+  assert.deepEqual(duplicateWarnings(t, { targets: ['claude'], synced: ['dsh'], records }), []);
+  assert.deepEqual(duplicateWarnings(t, {
+    targets: ['claude'], synced: ['dsh'], records, files: { 'CLAUDE.md': '@AGENTS.md\n' },
+  }), ['warn']);
 });

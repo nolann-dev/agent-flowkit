@@ -43,12 +43,22 @@ export function checkEntry(root, entry) {
   return sha256(block) !== entry.hash ? { code: 'modified', message: 'managed block was edited' } : null;
 }
 
-/** Selected targets whose rules come from both the CLI install and the native plugin. */
-function duplicateRules({ adapters, repo, state, scope, root, home }) {
+/**
+ * Selected targets that load the rules twice: from a managed block and from the native
+ * plugin. A target that reads the block through an import counts only if the import exists.
+ */
+function duplicateRules({ adapters, repo, state, scope, root, home, env }) {
   const managed = new Set(state.entries.map((entry) => entry.dest));
-  return adapters.filter((adapter) => adapter.plan({ repo, scope, root }).ops
-    .some((op) => (op.kind === 'block' || op.kind === 'line') && managed.has(op.dest))
-    && nativePluginInstalled(adapter.name, { home, root }));
+  const imported = (op) => {
+    const file = path.join(root, op.dest);
+    return fs.existsSync(file) && hasImport(fs.readFileSync(file, 'utf8'));
+  };
+  return adapters.filter((adapter) => {
+    const ops = adapter.plan({ repo, scope, root }).ops.filter((op) => op.kind === 'block' || op.kind === 'line');
+    return ops.length > 0
+      && ops.every((op) => (op.kind === 'line' ? imported(op) : managed.has(op.dest)))
+      && nativePluginInstalled(adapter.name, { home, root, env });
+  });
 }
 
 const PREFLIGHT_CHECKS = {
@@ -87,11 +97,11 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', 
       });
       for (const message of warnings) checks.push({ level: 'warn', code: 'selection', message });
       for (const message of dependencyWarnings) checks.push({ level: 'warn', code: 'dependency', message });
-      for (const { name } of duplicateRules({ adapters, repo: selectedRepo, state, scope, root, home })) {
+      for (const { name } of duplicateRules({ adapters, repo: selectedRepo, state, scope, root, home, env })) {
         checks.push({
           level: 'warn',
           code: 'duplicate-rules',
-          message: `${name}: the native plugin also loads the rules; run flowkit sync with --rules none, or uninstall the plugin`,
+          message: `${name}: the native plugin also loads the rules, so they load twice; use the plugin or the CLI for this harness, not both (see INSTALL.md)`,
         });
       }
       const managedPaths = new Set(state.entries.map((entry) => path.resolve(root, entry.dest)));

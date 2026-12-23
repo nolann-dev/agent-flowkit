@@ -27,4 +27,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Running the CLI through `npx` copies files by default. Links into the npx cache broke when npm cleared it.
 - The CLI entry file moved from `bin/` to `cli/`. The `flowkit` command is unchanged.

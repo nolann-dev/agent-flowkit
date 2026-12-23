@@ -233,3 +233,16 @@ test('doctor falls back to the last synced selection only when config has no sel
     doctor.stdout,
   );
 });
+
+test('running from the npx cache copies skills instead of linking into the cache', { timeout: 60000 }, async (t) => {
+  const base = tmpDir(t);
+  const source = path.join(base, '_npx/0123abcd/node_modules/agent-flowkit');
+  fs.cpSync(makeRepo(t), source, { recursive: true });
+  const project = tmpDir(t);
+  const home = makeHome(t);
+  const sync = await run(['sync', '--targets', 'dsh', '--source', source], { cwd: project, home });
+  assert.equal(sync.code, 0, sync.stderr);
+  assert.equal(fs.lstatSync(path.join(project, '.agents/skills/demo-skill')).isSymbolicLink(), false);
+  fs.rmSync(path.join(base, '_npx'), { recursive: true });
+  assert.ok(fs.existsSync(path.join(project, '.agents/skills/demo-skill/SKILL.md')));
+});

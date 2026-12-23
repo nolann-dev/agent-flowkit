@@ -103,8 +103,8 @@ test('INSTALL.md covers install, verify, update, and uninstall for every plugin 
 
 test('INSTALL.md asks for approval and never bypasses Codex hook trust', () => {
   const install = read('INSTALL.md');
-  assert.match(install, /approval/i);
-  assert.match(section(install, /^## Codex/), /\/hooks/);
+  assert.match(section(install, /^## Procedure/), /^2\. \*\*Get approval\.\*\*/m);
+  assert.match(section(install, /^## Codex/), /\*\*User step:\*\*.*`\/hooks`.*trust it/);
   assert.doesNotMatch(install, /bypass-hook-trust/);
 });
 
@@ -131,13 +131,14 @@ test('RULES.md covers every rule file and plugin harness', () => {
 });
 
 test('both READMEs offer the same install prompts and commands', () => {
-  const blocks = (rel) => read(rel).match(/^```(?:text|sh)\n[\s\S]*?^```$/gm) ?? [];
+  // Everything before the CLI section: prompts and plugin commands.
+  const blocks = (rel) => read(rel).split(/^## .*CLI$/m)[0].match(/^```(?:text|sh)\n[\s\S]*?^```$/gm) ?? [];
   const prompt = `Install ${REPO_URL} by following its INSTALL.md.`;
   for (const rel of ['README.md', 'README.vi.md']) assert.ok(read(rel).includes(prompt), rel);
   assert.ok(read('README.md').includes('(README.vi.md)'));
   assert.ok(read('README.vi.md').includes('(README.md)'));
-  const english = blocks('README.md');
-  for (const block of blocks('README.vi.md')) assert.ok(english.includes(block), `not in README.md:\n${block}`);
+  assert.ok(blocks('README.md').length >= 7);
+  assert.deepEqual(blocks('README.vi.md'), blocks('README.md'));
 });
 
 test('local links in user docs resolve', () => {

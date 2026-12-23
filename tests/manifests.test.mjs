@@ -182,3 +182,16 @@ test('syncManifests repairs drift and keeps harness-specific fields', (t) => {
   const updated = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8'));
   assert.deepEqual(updated, { ...readJson('plugin.json'), version: '9.9.9' });
 });
+
+test('syncManifests applies an author change everywhere', (t) => {
+  const root = tmpDir(t);
+  for (const rel of MANIFEST_FILES) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, rel), path.join(root, rel));
+  }
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ ...pkg, author: { name: 'New Author' } }));
+  syncManifests(root);
+  for (const rel of MANIFEST_FILES) {
+    assert.ok(!fs.readFileSync(path.join(root, rel), 'utf8').includes(pkg.author.name), rel);
+  }
+});

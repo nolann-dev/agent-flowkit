@@ -5,6 +5,11 @@ import { validateSelect } from './select.mjs';
 
 export const MODES = ['symlink', 'copy'];
 
+/** Links into the npx cache break when npm clears it, so installs run from there are copied. */
+export function defaultMode(sourceRoot) {
+  return sourceRoot.split(/[\\/]/).includes('_npx') ? 'copy' : 'symlink';
+}
+
 export function flowkitDir(root) {
   return path.join(root, '.flowkit');
 }

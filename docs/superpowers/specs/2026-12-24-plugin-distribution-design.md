@@ -175,12 +175,13 @@ A harness that could not be tested is documented as unverified.
 
 ## 8. Evidence so far
 
-Tested on 2026-12-24 in temporary copies:
+Tested on 2026-12-24 in temporary homes and profiles:
 
 - Claude Code 2.1.340 installed the current plugin from a local clone. With the changes above, strict validation passed and the hook put the rules into the session log.
 - `agy` 1.5.27 reported all three current rules as never applying. With the changes above, validation passed with 3 rules and two expected multi-tool warnings.
 - Codex 0.180.0 installed the plugin, listed 7 skills, and found the hook as untrusted, as its [plugin](https://developers.openai.com/plugins/build/plugins.md) and [hook](https://learn.chatgpt.com/docs/hooks.md) docs describe.
-- DSH 0.3.0-rc.2 installed the bundle into a temporary profile. Loading it in a session is untested.
+- DSH 0.3.0-rc.2 booted a temporary profile with the bundle installed from Git: 7 skills and the rules section were present.
+- Not tested: Codex running the hook after a user trusts it, and Codex on Windows.
 
 ## 9. Trade-off
 
