@@ -1,6 +1,22 @@
 {
   "name": "agent-flowkit",
+  "displayName": "Flowkit",
+  "hooks": "./hooks/session-start.json",
   "version": "0.1.0",
   "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers.",
-  "license": "MIT"
+  "author": {
+    "name": "agent-flowkit contributors"
+  },
+  "homepage": "https://github.com/nolann-dev/agent-flowkit#readme",
+  "license": "MIT",
+  "keywords": [
+    "workflow",
+    "skills",
+    "subagents",
+    "rules",
+    "planning",
+    "tdd",
+    "code-review"
+  ],
+  "repository": "https://github.com/nolann-dev/agent-flowkit"
 }

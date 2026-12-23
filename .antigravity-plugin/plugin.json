@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "agent-flowkit",
+  "displayName": "Flowkit",
+  "logo": "assets/icon.svg",
+  "suggestedPrompts": [
+    "Use flowkit to plan and build a new feature",
+    "Use flowkit to find and fix a bug",
+    "Use flowkit to review and refactor this module"
+  ],
+  "version": "0.1.0",
+  "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers.",
+  "author": {
+    "name": "agent-flowkit contributors"
+  },
+  "homepage": "https://github.com/nolann-dev/agent-flowkit#readme",
+  "license": "MIT",
+  "keywords": [
+    "workflow",
+    "skills",
+    "subagents",
+    "rules",
+    "planning",
+    "tdd",
+    "code-review"
+  ],
+  "repository": "https://github.com/nolann-dev/agent-flowkit"
+}

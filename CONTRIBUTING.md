@@ -22,7 +22,7 @@ The asset inventory is data, not code: adding, replacing, or removing a skill, a
    - an agent is `agents/<name>.md`;
    - a rule is `rules/<name>.md`.
 2. Add or edit its entry in `flowkit.manifest.json`, including `uses` dependencies.
-3. Run `node bin/flowkit.mjs build` to validate assets and regenerate `dist/`, then run `npm test`.
+3. Run `node cli/flowkit.mjs build` to validate assets and regenerate `dist/`, then run `npm test`.
 4. Mention a new skill in README (the docs test requires every skill to be listed).
 
 Manifest rules:

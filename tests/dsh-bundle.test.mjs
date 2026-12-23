@@ -57,6 +57,8 @@ test('package.json declares the DSH bundle entry and optional peer', () => {
   const pkg = readJson('package.json');
   assert.deepEqual(pkg.exports, {
     '.': './extensions/dsh/index.mjs',
+    './icon': './assets/icon.svg',
+    './locale/*.json': './locale/*.json',
     './package.json': './package.json',
   });
   assert.deepEqual(pkg.dsh, { bundle: { patch: './cordis.patch.yml' } });
@@ -85,7 +87,13 @@ test('npm pack includes the bundle, skills, agents, rules, and dist', { timeout:
   assert.ok(files.includes('extensions/dsh/index.mjs'));
   assert.ok(files.includes('cordis.patch.yml'));
   for (const manifest of [
+    '.antigravity-plugin/plugin.json',
     '.claude-plugin/plugin.json',
+    'hooks/session-start.json',
+    'assets/icon.svg',
+    'locale/en.json',
+    'locale/vi.json',
+    'cli/flowkit.mjs',
     '.claude-plugin/marketplace.json',
     'plugin.json',
     '.agents/plugins/marketplace.json',

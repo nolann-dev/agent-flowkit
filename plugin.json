@@ -2,5 +2,37 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agent-flowkit",
   "version": "0.1.0",
-  "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers."
+  "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers.",
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/session-start.json",
+      "interface": {
+        "displayName": "Flowkit",
+        "shortDescription": "The right workflow for each coding task",
+        "developerName": "agent-flowkit contributors",
+        "category": "Productivity",
+        "websiteURL": "https://github.com/nolann-dev/agent-flowkit",
+        "defaultPrompt": [
+          "Use flowkit to plan and build a new feature.",
+          "Use flowkit to find and fix a bug."
+        ],
+        "logo": "./assets/icon.svg"
+      }
+    }
+  },
+  "author": {
+    "name": "agent-flowkit contributors"
+  },
+  "homepage": "https://github.com/nolann-dev/agent-flowkit#readme",
+  "license": "MIT",
+  "keywords": [
+    "workflow",
+    "skills",
+    "subagents",
+    "rules",
+    "planning",
+    "tdd",
+    "code-review"
+  ],
+  "repository": "https://github.com/nolann-dev/agent-flowkit"
 }

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { main } from '../src/cli.mjs';
 import { makeHome, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
 
-const BIN = fileURLToPath(new URL('../bin/flowkit.mjs', import.meta.url));
+const BIN = fileURLToPath(new URL('../cli/flowkit.mjs', import.meta.url));
 
 async function run(argv, { cwd, home } = {}) {
   let stdout = '';
