@@ -11,6 +11,7 @@ import { preparePlan, staleEntries } from './sync.mjs';
 import { preflight } from './preflight.mjs';
 import { resolveTargets } from '../adapters/index.mjs';
 import { envWarnings } from '../env.mjs';
+import { nativePluginInstalled } from '../native.mjs';
 import { requiredSuperpowers } from '../deps.mjs';
 import { discoverSkills, superpowersStatus, missingSuperpowersMessage } from '../deps/discover.mjs';
 import { assertEntryKind } from './ops.mjs';
@@ -40,6 +41,14 @@ export function checkEntry(root, entry) {
   const block = currentBlock(fs.readFileSync(abs, 'utf8'));
   if (block === null) return { code: 'missing', message: 'flowkit block is missing or its markers are broken' };
   return sha256(block) !== entry.hash ? { code: 'modified', message: 'managed block was edited' } : null;
+}
+
+/** Selected targets whose rules come from both the CLI install and the native plugin. */
+function duplicateRules({ adapters, repo, state, scope, root, home }) {
+  const managed = new Set(state.entries.map((entry) => entry.dest));
+  return adapters.filter((adapter) => adapter.plan({ repo, scope, root }).ops
+    .some((op) => (op.kind === 'block' || op.kind === 'line') && managed.has(op.dest))
+    && nativePluginInstalled(adapter.name, { home, root }));
 }
 
 const PREFLIGHT_CHECKS = {
@@ -78,6 +87,13 @@ export function runDoctor({ sourceRoot, root, scope, targets, mode = 'symlink', 
       });
       for (const message of warnings) checks.push({ level: 'warn', code: 'selection', message });
       for (const message of dependencyWarnings) checks.push({ level: 'warn', code: 'dependency', message });
+      for (const { name } of duplicateRules({ adapters, repo: selectedRepo, state, scope, root, home })) {
+        checks.push({
+          level: 'warn',
+          code: 'duplicate-rules',
+          message: `${name}: the native plugin also loads the rules; run flowkit sync with --rules none, or uninstall the plugin`,
+        });
+      }
       const managedPaths = new Set(state.entries.map((entry) => path.resolve(root, entry.dest)));
       const found = discoverSkills({ root, home, adapters, scope, managedPaths });
       const required = requiredSuperpowers(manifest, selectedRepo);
