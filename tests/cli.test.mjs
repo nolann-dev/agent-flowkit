@@ -17,7 +17,7 @@ async function run(argv, { cwd, home } = {}) {
 }
 
 test('version, help, and usage errors', async () => {
-  assert.deepEqual(await run(['--version']), { code: 0, stdout: '0.1.0\n', stderr: '' });
+  assert.deepEqual(await run(['--version']), { code: 0, stdout: '0.2.0\n', stderr: '' });
   const help = await run(['--help']);
   assert.equal(help.code, 0);
   assert.match(help.stdout, /^Usage: flowkit <command>/);

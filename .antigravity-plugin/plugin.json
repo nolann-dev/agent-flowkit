@@ -8,7 +8,7 @@
     "Use flowkit to find and fix a bug",
     "Use flowkit to review and refactor this module"
   ],
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers.",
   "author": {
     "name": "agent-flowkit contributors"

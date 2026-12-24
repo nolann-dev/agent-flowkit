@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
 ### Added
 
 - `INSTALL.md`, a guide an agent can follow to install, verify, update, and uninstall flowkit from the repository URL.
