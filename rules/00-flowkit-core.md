@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 ## Flowkit core
 
 At task start, load the circle the user named. Otherwise, load `using-flowkit` to choose a circle, then load it. Announce the circle and why it fits.

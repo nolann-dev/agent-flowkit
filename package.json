@@ -1,7 +1,19 @@
 {
   "name": "agent-flowkit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers.",
+  "author": {
+    "name": "agent-flowkit contributors"
+  },
+  "keywords": [
+    "workflow",
+    "skills",
+    "subagents",
+    "rules",
+    "planning",
+    "tdd",
+    "code-review"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -13,10 +25,12 @@
   },
   "type": "module",
   "bin": {
-    "flowkit": "bin/flowkit.mjs"
+    "flowkit": "cli/flowkit.mjs"
   },
   "exports": {
     ".": "./extensions/dsh/index.mjs",
+    "./icon": "./assets/icon.svg",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -28,12 +42,16 @@
     "node": ">=20"
   },
   "files": [
-    "bin/",
+    "cli/",
     "flowkit.manifest.json",
+    ".antigravity-plugin/",
     ".claude-plugin/",
     "plugin.json",
     ".agents/plugins/",
     "gemini-extension.json",
+    "hooks/",
+    "assets/",
+    "locale/",
     "src/",
     "skills/",
     "agents/",
@@ -41,7 +59,11 @@
     "dist/",
     "extensions/",
     "cordis.patch.yml",
+    "INSTALL.md",
+    "docs/WORKFLOW.md",
+    "docs/RULES.md",
     "README.md",
+    "README.vi.md",
     "LICENSE"
   ],
   "peerDependencies": {
@@ -54,6 +76,6 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --test && node bin/flowkit.mjs build --check && node scripts/pack-smoke.mjs"
+    "check": "node --test && node cli/flowkit.mjs build --check && node scripts/sync-manifests.mjs --check && node scripts/pack-smoke.mjs"
   }
 }

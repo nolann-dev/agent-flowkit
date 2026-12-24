@@ -1,5 +1,6 @@
 import { FlowkitError } from '../errors.mjs';
 import { runSync } from '../engine/sync.mjs';
+import { defaultMode } from '../state.mjs';
 
 const SYNC_VERBS = {
   create: 'created', update: 'updated', unchanged: 'unchanged', modified: 'skipped (modified)', shared: 'shared',
@@ -16,7 +17,7 @@ export function cmdSync(values, ctx, log, logErr, io) {
   if (ctx.targets === null) {
     throw new FlowkitError('no targets selected; pass --targets all|<list> or create .flowkit/config.json with "targets"');
   }
-  const mode = values.copy ? 'copy' : ctx.config.mode ?? 'symlink';
+  const mode = values.copy ? 'copy' : ctx.config.mode ?? defaultMode(ctx.sourceRoot);
   const dryRun = values['dry-run'] ?? false;
   const { results, notes, warnings } = runSync({
     sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets,

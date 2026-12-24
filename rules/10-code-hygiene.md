@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 ## Code hygiene
 
 - Follow existing patterns. Keep files small and focused.

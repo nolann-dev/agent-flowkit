@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { main } from '../src/cli.mjs';
 import { makeHome, makeRepo, tmpDir, writeTree, snapshot } from './helpers.mjs';
 
-const BIN = fileURLToPath(new URL('../bin/flowkit.mjs', import.meta.url));
+const BIN = fileURLToPath(new URL('../cli/flowkit.mjs', import.meta.url));
 
 async function run(argv, { cwd, home } = {}) {
   let stdout = '';
@@ -17,7 +17,7 @@ async function run(argv, { cwd, home } = {}) {
 }
 
 test('version, help, and usage errors', async () => {
-  assert.deepEqual(await run(['--version']), { code: 0, stdout: '0.1.0\n', stderr: '' });
+  assert.deepEqual(await run(['--version']), { code: 0, stdout: '0.2.0\n', stderr: '' });
   const help = await run(['--help']);
   assert.equal(help.code, 0);
   assert.match(help.stdout, /^Usage: flowkit <command>/);
@@ -232,4 +232,17 @@ test('doctor falls back to the last synced selection only when config has no sel
     report.checks.some((c) => c.code === 'not-selected' && c.path === '.claude/agents/demo-agent.md'),
     doctor.stdout,
   );
+});
+
+test('running from the npx cache copies skills instead of linking into the cache', { timeout: 60000 }, async (t) => {
+  const base = tmpDir(t);
+  const source = path.join(base, '_npx/0123abcd/node_modules/agent-flowkit');
+  fs.cpSync(makeRepo(t), source, { recursive: true });
+  const project = tmpDir(t);
+  const home = makeHome(t);
+  const sync = await run(['sync', '--targets', 'dsh', '--source', source], { cwd: project, home });
+  assert.equal(sync.code, 0, sync.stderr);
+  assert.equal(fs.lstatSync(path.join(project, '.agents/skills/demo-skill')).isSymbolicLink(), false);
+  fs.rmSync(path.join(base, '_npx'), { recursive: true });
+  assert.ok(fs.existsSync(path.join(project, '.agents/skills/demo-skill/SKILL.md')));
 });

@@ -37,8 +37,8 @@ None documented. Flowkit writes `~/.config/opencode/agents` and `~/.config/openc
 ## Verify
 
 ```sh
-npx agent-flowkit doctor
-npx agent-flowkit sync --targets opencode --dry-run
+npx github:nolann-dev/agent-flowkit doctor
+npx github:nolann-dev/agent-flowkit sync --targets opencode --dry-run
 ```
 
 Confirm the agent files exist, `AGENTS.md` (project) or `.config/opencode/AGENTS.md` (global) contains the managed block, and `doctor` reports `doctor: ok`. Use `doctor --no-deps` to skip the superpowers check.

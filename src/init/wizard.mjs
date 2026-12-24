@@ -30,6 +30,7 @@ function itemsFor(kind, repo) {
  * Returns { config, summary, withDeps, scope } or { cancelled: true }.
  */
 export async function runWizard({
+  defaultMode = 'symlink',
   ask,
   repoFor,
   detected = [],
@@ -128,7 +129,7 @@ export async function runWizard({
       ...scopeConfig,
       version: 1,
       targets,
-      mode: scopeConfig.mode ?? 'symlink',
+      mode: scopeConfig.mode ?? defaultMode,
       select,
     };
     const missing = typeof superpowersMissing === 'function'

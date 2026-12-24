@@ -9,5 +9,6 @@
       "source": "./",
       "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers."
     }
-  ]
+  ],
+  "description": "Workflow router, circles, subagents, and rules for AI coding agents, built on obra/superpowers."
 }

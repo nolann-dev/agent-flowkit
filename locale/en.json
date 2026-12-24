@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Flowkit",
+    "description": "Picks the right workflow for each coding task and keeps the flowkit rules in context. Includes a router and six workflow skills."
+  }
+}

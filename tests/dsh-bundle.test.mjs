@@ -14,13 +14,17 @@ const PATCH_TEXT = `- insert:
       name: agent-flowkit
 `;
 
-test('DSH bundle mounts the bundled skills through the filesystem provider', async (t) => {
+test('DSH bundle mounts the bundled skills and registers the rules section', async (t) => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'flowkit-dsh-')));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
   const entry = path.join(tmp, 'extensions/dsh/index.mjs');
   fs.mkdirSync(path.dirname(entry), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'extensions/dsh/index.mjs'), entry);
+
+  const block = path.join(tmp, 'dist/rules/AGENTS.block.md');
+  fs.mkdirSync(path.dirname(block), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'dist/rules/AGENTS.block.md'), block);
 
   const stubRoot = path.join(tmp, 'node_modules/@deepseek-ai/dsh-skill-filesystem');
   fs.mkdirSync(stubRoot, { recursive: true });
@@ -35,7 +39,11 @@ test('DSH bundle mounts the bundled skills through the filesystem provider', asy
   const mod = await import(pathToFileURL(entry).href);
   const stub = await import(pathToFileURL(path.join(stubRoot, 'index.mjs')).href);
   const calls = [];
-  const fakeCtx = { plugin: (...args) => calls.push(args) };
+  const sections = [];
+  const fakeCtx = {
+    plugin: (...args) => calls.push(args),
+    systemPrompt: { section: (section) => sections.push(section) },
+  };
 
   mod.apply(fakeCtx);
 
@@ -51,12 +59,21 @@ test('DSH bundle mounts the bundled skills through the filesystem provider', asy
   assert.equal(path.isAbsolute(options.bundledSkillDir), true);
   assert.equal(options.bundledSkillDir.endsWith(`${path.sep}skills`), true);
   assert.equal(mod.name, 'agent-flowkit');
+  assert.deepEqual(mod.inject, ['systemPrompt']);
+  assert.deepEqual(sections, [{
+    name: 'agent-flowkit:rules',
+    order: 100,
+    interpolate: false,
+    text: fs.readFileSync(block, 'utf8').trim(),
+  }]);
 });
 
 test('package.json declares the DSH bundle entry and optional peer', () => {
   const pkg = readJson('package.json');
   assert.deepEqual(pkg.exports, {
     '.': './extensions/dsh/index.mjs',
+    './icon': './assets/icon.svg',
+    './locale/*.json': './locale/*.json',
     './package.json': './package.json',
   });
   assert.deepEqual(pkg.dsh, { bundle: { patch: './cordis.patch.yml' } });
@@ -85,7 +102,13 @@ test('npm pack includes the bundle, skills, agents, rules, and dist', { timeout:
   assert.ok(files.includes('extensions/dsh/index.mjs'));
   assert.ok(files.includes('cordis.patch.yml'));
   for (const manifest of [
+    '.antigravity-plugin/plugin.json',
     '.claude-plugin/plugin.json',
+    'hooks/session-start.json',
+    'assets/icon.svg',
+    'locale/en.json',
+    'locale/vi.json',
+    'cli/flowkit.mjs',
     '.claude-plugin/marketplace.json',
     'plugin.json',
     '.agents/plugins/marketplace.json',

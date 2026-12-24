@@ -66,3 +66,33 @@ test('reports a rules directory without Markdown files', (t) => {
   const r = loadRules(makeRepo(t, { 'rules/00-core.md': null, 'rules/10-extra.md': null, 'rules/readme.txt': 'x' }));
   assert.deepEqual(issueMessages(r), ['rules: directory: must contain at least one .md file']);
 });
+
+test('strips frontmatter from compiled rules and keeps the trigger', (t) => {
+  const plain = loadRules(makeRepo(t));
+  const r = loadRules(makeRepo(t, {
+    'rules/00-core.md': '---\ntrigger: always_on\n---\n\n# Core\n\nAlways verify before claiming success.\n',
+  }));
+  assert.deepEqual(r.issues, []);
+  assert.equal(r.block, plain.block);
+  assert.equal(r.rules[0].trigger, 'always_on');
+  assert.equal(r.rules[1].trigger, undefined);
+});
+
+test('rejects malformed frontmatter and unknown triggers', (t) => {
+  const r = loadRules(makeRepo(t, {
+    'rules/20-bad.md': '---\nnot yaml\n---\n\n# Bad\n',
+    'rules/30-trigger.md': '---\ntrigger: sometimes\n---\n\n# Trigger\n',
+    'rules/40-empty.md': '---\ntrigger: always_on\n---\n',
+  }));
+  assert.deepEqual(issueMessages(r), [
+    'rules/20-bad.md: frontmatter: invalid frontmatter line "not yaml"',
+    'rules/30-trigger.md: trigger: must be one of always_on, model_decision, glob, manual',
+    'rules/40-empty.md: content: must not be empty',
+  ]);
+});
+
+test('a leading thematic break without a closing line is content', (t) => {
+  const r = loadRules(makeRepo(t, { 'rules/00-core.md': '---\n\n# Core\n' }));
+  assert.deepEqual(r.issues, []);
+  assert.match(r.block, /---\n\n# Core/);
+});

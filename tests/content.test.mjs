@@ -108,6 +108,11 @@ test('compiled rules fit 8 KiB and the first rule names the router', () => {
   if (router) mentions(core.name, core.content, router);
 });
 
+test('every canonical rule is always on in harnesses that load rules natively', () => {
+  assert.ok(repo.rules.length > 0);
+  for (const { name, trigger } of repo.rules) assert.equal(trigger, 'always_on', name);
+});
+
 test('committed distribution matches canonical assets', () => {
   assert.deepEqual(checkDist(PACKAGE_ROOT, buildArtifacts(repo)), []);
 });

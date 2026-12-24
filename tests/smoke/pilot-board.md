@@ -5,7 +5,7 @@ Run this in a throwaway git repository with a board you can discard. Use a throw
 ## 1. Install
 
 - [ ] `mkdir flowkit-smoke && cd flowkit-smoke && git init`
-- [ ] `npx agent-flowkit sync --targets pilot-board --with-deps`
+- [ ] `npx github:nolann-dev/agent-flowkit sync --targets pilot-board --with-deps`
 - [ ] Confirm `.agent/skills/using-flowkit/SKILL.md`, `.agent/agents/implementer.md`, and `AGENTS.md` exist.
 - [ ] Map a model to each installed agent on the board. Flowkit prints the agent names; it never edits board storage.
 
@@ -21,7 +21,7 @@ Run this in a throwaway git repository with a board you can discard. Use a throw
 
 ## 4. Doctor
 
-- [ ] Run `npx agent-flowkit doctor`.
+- [ ] Run `npx github:nolann-dev/agent-flowkit doctor`.
 - [ ] Expect `doctor: ok`, no broken links, and no modified managed files.
 
 ## 5. Gated feature flow
@@ -39,6 +39,6 @@ Run this in a throwaway git repository with a board you can discard. Use a throw
 
 ## 7. Unlink
 
-- [ ] Run `npx agent-flowkit unlink`.
+- [ ] Run `npx github:nolann-dev/agent-flowkit unlink`.
 - [ ] If board storage is in the repo and was written by the board, clean those board-owned files separately.
 - [ ] Run `git status --porcelain`; expect empty output.

@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 ## Multi-agent work
 
 - Delegate only self-contained tasks. Provide the goal, relevant context, constraints, file ownership, and acceptance checks.

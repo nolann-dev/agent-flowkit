@@ -5,7 +5,7 @@ Run this in a throwaway git repository with a clean DSH session. Use a throwaway
 ## 1. Install
 
 - [ ] `mkdir flowkit-smoke && cd flowkit-smoke && git init`
-- [ ] `npx agent-flowkit sync --targets dsh --with-deps`
+- [ ] `npx github:nolann-dev/agent-flowkit sync --targets dsh --with-deps`
 - [ ] Confirm `.agents/skills/using-flowkit/SKILL.md` and `AGENTS.md` exist.
 
 ## 2. Skills and agents
@@ -20,7 +20,7 @@ Run this in a throwaway git repository with a clean DSH session. Use a throwaway
 
 ## 4. Doctor
 
-- [ ] Run `npx agent-flowkit doctor`.
+- [ ] Run `npx github:nolann-dev/agent-flowkit doctor`.
 - [ ] Expect `doctor: ok`, no broken links, and no modified managed files.
 
 ## 5. Gated feature flow
@@ -32,5 +32,5 @@ Run this in a throwaway git repository with a clean DSH session. Use a throwaway
 
 ## 6. Unlink
 
-- [ ] Run `npx agent-flowkit unlink`.
+- [ ] Run `npx github:nolann-dev/agent-flowkit unlink`.
 - [ ] Run `git status --porcelain`; expect empty output.

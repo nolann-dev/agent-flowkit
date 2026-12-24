@@ -1,7 +1,8 @@
 import { runDoctor } from '../engine/doctor.mjs';
+import { defaultMode } from '../state.mjs';
 
 export function cmdDoctor(values, ctx, log) {
-  const mode = ctx.config.mode ?? 'symlink';
+  const mode = ctx.config.mode ?? defaultMode(ctx.sourceRoot);
   const report = runDoctor({
     sourceRoot: ctx.sourceRoot, root: ctx.root, scope: ctx.scope, targets: ctx.targets,
     mode, select: ctx.select, strictKinds: ctx.strictKinds, overlays: ctx.overlays,

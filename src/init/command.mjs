@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { FlowkitError } from '../errors.mjs';
 import { loadRepo, formatIssue } from '../repo.mjs';
-import { loadConfig, loadState, flowkitDir } from '../state.mjs';
+import { defaultMode, loadConfig, loadState, flowkitDir } from '../state.mjs';
 import { writeFileAtomic } from '../fsutil.mjs';
 import { preparePlan, keptDependencyDests } from '../engine/sync.mjs';
 import { requiredSuperpowers } from '../deps.mjs';
@@ -123,6 +123,7 @@ export async function cmdInit(values, ctx, log, logErr, io) {
   let result;
   try {
     result = await runWizard({
+      defaultMode: defaultMode(ctx.sourceRoot),
       ask,
       repoFor,
       detected,
